@@ -76,7 +76,7 @@ test.beforeEach(() => {
   makeVault(vaultA)
   makeVault(vaultB, { 'Only B.md': '# B\n' })
 })
-test.afterEach(() => fs.rmSync(tmp, { recursive: true, force: true }))
+test.afterEach(() => fs.rmSync(tmp, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }))
 
 test('mandatory settings acceptance scenario', async () => {
   seedRegistry(null)

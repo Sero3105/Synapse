@@ -43,7 +43,8 @@ export async function palette(win: Page, text: string) {
   await win.keyboard.press('Enter')
 }
 
-export const cleanup = (env: Env) => fs.rmSync(env.tmp, { recursive: true, force: true })
+// retries: an app that is still quitting can write into userData while it is removed (ENOTEMPTY)
+export const cleanup = (env: Env) => fs.rmSync(env.tmp, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 })
 
 /** Pick a choice in one of the app's dropdowns (Select.tsx): its button is named "<label>: <current choice>". */
 export async function choose(win: Page, label: string, option: string, within: Page | Locator = win) {
