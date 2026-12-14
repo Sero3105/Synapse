@@ -80,3 +80,13 @@ export function assembleMerge(parts: MergePart[], choices: ('mine' | 'theirs')[]
   for (const p of parts) out.push(...('text' in p ? p.text : (choices[c++] ?? 'mine') === 'mine' ? p.mine : p.theirs))
   return out.join('\n')
 }
+
+/** The one span that differs between `a` and `b` (common prefix and suffix trimmed), as a replacement of a[from, to). */
+export function changedSpan(a: string, b: string): { from: number; to: number; insert: string } {
+  const max = Math.min(a.length, b.length)
+  let start = 0
+  while (start < max && a.charCodeAt(start) === b.charCodeAt(start)) start++
+  let end = 0
+  while (end < max - start && a.charCodeAt(a.length - 1 - end) === b.charCodeAt(b.length - 1 - end)) end++
+  return { from: start, to: a.length - end, insert: b.slice(start, b.length - end) }
+}

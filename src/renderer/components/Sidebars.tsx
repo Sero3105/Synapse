@@ -2,7 +2,7 @@ import { Fragment, useMemo, useState, useRef, useEffect } from 'react'
 import { Search, Hash, ListChecks, Folder, FolderOpen, FolderTree, Waypoints, FilePlus, FolderPlus, ChevronsDownUp, ChevronRight, ChevronsUpDown, FileText, Image as ImageIcon, File as FileIcon, X, Settings } from 'lucide-react'
 import { model, useModel, isMd, IMAGE_EXT } from '../model'
 import { api, FileEntry } from '../api'
-import { noteTitle, basename, Link, wordCount, SEARCH_SYNTAX, linkMentionLine, shortestLinkText, type TagNode } from '../../shared/markdown'
+import { noteTitle, basename, Link, wordCount, SEARCH_SYNTAX, linkMentionLine, shortestLinkText, snippetParts, type TagNode } from '../../shared/markdown'
 import { runCommand, hotkeysFor, formatHotkey } from '../commands'
 import { sortEntries, type FileSort } from '../../shared/file-sort'
 import { t, tn, getLanguage } from '../../shared/i18n'
@@ -567,10 +567,13 @@ function useActiveNote() {
 }
 
 function LinkContext({ source, link }: { source: string; link: Link }) {
-  const line = (model.state.buffers[source]?.content ?? model.index.notes.get(source)?.content ?? '').split('\n')[link.line] ?? ''
+  const content = model.state.buffers[source]?.content ?? model.index.notes.get(source)?.content ?? ''
+  const line = content.split('\n')[link.line] ?? ''
   return (
     <div className="search-result-match" onClick={(e) => model.open(source, e.metaKey ? 'new' : 'tab', { line: link.line, mode: 'source' })}>
-      {line.trim().slice(0, 240)}
+      {snippetParts(line, content.slice(link.start, link.end)).map((p, i) =>
+        p.link ? <span key={i} className={p.link === 'own' ? 'snippet-own' : 'snippet-link'}>{p.text}</span> : p.text,
+      )}
     </div>
   )
 }

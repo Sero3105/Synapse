@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useSyncExternalStore } from 'react'
 import MarkdownIt, { type StateInline, type StateCore, type Env as MdEnv } from 'markdown-it'
-import { model, useModel, IMAGE_EXT } from '../model'
+import { model, useModel, IMAGE_EXT, isMd } from '../model'
 import { api, fileUrl } from '../api'
 import { noteTitle } from '../../shared/markdown'
 import { t } from '../../shared/i18n'
@@ -106,7 +106,9 @@ md.core.ruler.push('tasks', (state: StateCore) => {
     inline.children[0].content = inline.children[0].content.replace(/^\[( |x|X)\]\s/, '')
     const box = new state.Token('html_inline', '', 0)
     const line = toks[i - 2].map?.[0] ?? 0
-    box.content = `<input type="checkbox" class="task-checkbox" data-line="${line}"${m[1] === ' ' ? '' : ' checked'}> `
+    // an embedded note's task carries that note's line number: show it, but only its own note toggles it
+    const embedded = (state.env as Env).depth > 0
+    box.content = `<input type="checkbox" class="task-checkbox" data-line="${line}"${m[1] === ' ' ? '' : ' checked'}${embedded ? ' disabled' : ''}> `
     inline.children.unshift(box)
     toks[i - 2].attrJoin('class', 'task-list-item' + (m[1] === ' ' ? '' : ' is-checked'))
   }
@@ -123,7 +125,7 @@ md.renderer.rules.wikilink = (tokens, idx, _o, rawEnv) => {
       const w = alias && /^\d+(x\d+)?$/.test(alias) ? ` width="${alias.split('x')[0]}"` : ''
       return `<img src="${esc(fileUrl(resolved))}" alt="${esc(alias && !w ? alias : linkpath)}"${w}>`
     }
-    if (resolved.endsWith('.md') && env.depth < 1) {
+    if (isMd(resolved) && env.depth < 1) {
       const note = model.state.buffers[resolved]?.content ?? model.index.notes.get(resolved)?.content ?? ''
       return `<div class="markdown-embed"><div class="markdown-embed-title">${esc(noteTitle(resolved))}</div>${md.render(note, { source: resolved, depth: env.depth + 1 })}</div>`
     }
@@ -185,6 +187,19 @@ export function renderMarkdown(text: string, source: string) {
   return fm + md.render(text, { source, depth: 0, line0 } satisfies Env)
 }
 
+/** Inline Markdown (links, tags, emphasis, code) as safe HTML, e.g. for table cells in Live Preview. */
+export const renderInlineMarkdown = (text: string, source: string) => md.renderInline(text, { source, depth: 1 } satisfies Env) // depth 1: no note embeds inside a cell
+
+/** Follow an anchor produced by the renderer: note link, external URL or tag search. */
+export function followAnchor(a: HTMLAnchorElement, source: string, newTab: boolean) {
+  if (a.dataset.external) api.openExternal(a.dataset.external).catch((err) => model.error(err))
+  else if (a.dataset.href !== undefined) model.followLink(a.dataset.href, source, newTab)
+  else if (a.dataset.tag) {
+    model.set({ searchQuery: `tag:${a.dataset.tag}` })
+    model.setLayout({ leftOpen: true, leftTab: 'search' })
+  }
+}
+
 export function Reading({ path, tabId }: { path: string; tabId: string }) {
   const content = useModel((s) => s.buffers[path]?.content)
   const indexVersion = useModel((s) => s.indexVersion)
@@ -213,7 +228,7 @@ export function Reading({ path, tabId }: { path: string; tabId: string }) {
   const onClick = (e: React.MouseEvent) => {
     const el = e.target as HTMLElement
     const a = el.closest('a')
-    if (el instanceof HTMLInputElement && el.classList.contains('task-checkbox')) {
+    if (el instanceof HTMLInputElement && el.classList.contains('task-checkbox') && !el.disabled) {
       const line = Number(el.dataset.line)
       const lines = content.split('\n')
       // reading view offsets exclude frontmatter
@@ -230,12 +245,7 @@ export function Reading({ path, tabId }: { path: string; tabId: string }) {
     const hash = a.getAttribute('href') ?? ''
     // footnote reference and its way back
     if (/^#fn/.test(hash)) root.current?.querySelector('#' + CSS.escape(hash.slice(1)))?.scrollIntoView({ block: 'center' })
-    else if (a.dataset.external) api.openExternal(a.dataset.external).catch((err) => model.error(err))
-    else if (a.dataset.href !== undefined) model.followLink(a.dataset.href, path, e.metaKey || e.ctrlKey)
-    else if (a.dataset.tag) {
-      model.set({ searchQuery: `tag:${a.dataset.tag}` })
-      model.setLayout({ leftOpen: true, leftTab: 'search' })
-    }
+    else followAnchor(a, path, e.metaKey || e.ctrlKey)
   }
 
   // keyed by theme: a fresh copy of the HTML brings back the Mermaid sources to redraw

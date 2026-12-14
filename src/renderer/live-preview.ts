@@ -2,7 +2,7 @@
 // cursor touches, and tables outside the cursor render as editable grids. The document text is
 // never changed by rendering; every edit made through a widget is a normal (undoable) transaction.
 import { Decoration, DecorationSet, EditorView, ViewPlugin, ViewUpdate, WidgetType } from '@codemirror/view'
-import { EditorState, Range, StateField } from '@codemirror/state'
+import { EditorState, Facet, Range, StateField } from '@codemirror/state'
 import { syntaxTree } from '@codemirror/language'
 import type { SyntaxNode } from '@lezer/common'
 import { parseTable, formatTable, insertColumn, deleteColumn, type Table } from '../shared/table'
@@ -10,6 +10,7 @@ import { fileUrl } from './api'
 import { model, IMAGE_EXT } from './model'
 import { t } from '../shared/i18n'
 import { renderTex, INLINE_MATH, BLOCK_MATH } from './math'
+import { renderInlineMarkdown, followAnchor } from './components/Reading'
 
 const hide = Decoration.replace({})
 
@@ -103,8 +104,16 @@ function inCodeAt(state: EditorState, pos: number) {
   return false
 }
 
-/** `$$...$$` blocks outside code, as [from, to, tex] covering whole lines. */
+/** `$$...$$` blocks outside code, as [from, to, tex] covering whole lines. Cached per syntax tree, which is
+ *  new on every edit but shared by all transactions that only move the cursor. */
+const mathCache = new WeakMap<object, [number, number, string][]>()
 function mathBlocks(state: EditorState): [number, number, string][] {
+  const tree = syntaxTree(state)
+  let out = mathCache.get(tree)
+  if (!out) mathCache.set(tree, (out = findMathBlocks(state)))
+  return out
+}
+function findMathBlocks(state: EditorState): [number, number, string][] {
   const text = state.doc.toString()
   if (!text.includes('$$')) return []
   const out: [number, number, string][] = []
@@ -253,6 +262,7 @@ function buildDecorations(view: EditorView, notePath: string): DecorationSet {
             }
           }
           const labelFrom = m[4] ? end - 2 - (m[4].length - 1) : start + 2 + m[1].length
+          if (labelFrom >= end - 2) continue // [[]] or [[Note|]]: nothing to show, keep the source (an empty mark throws)
           decos.push(hide.range(start, labelFrom))
           decos.push(Decoration.mark({ class: 'cm-lp-link' }).range(labelFrom, end - 2))
           decos.push(hide.range(end - 2, end))
@@ -315,6 +325,9 @@ export function livePreview(notePath: string) {
  *  in a fresh widget after every edit, and the grid must recognise its own text to keep cell focus. */
 const gridText = new WeakMap<HTMLElement, { text: string }>()
 
+/** Path of the note in this editor, so table cells can resolve and follow their links. */
+export const notePath = Facet.define<string, string>({ combine: (v) => v[0] ?? '' })
+
 class TableWidget extends WidgetType {
   constructor(readonly text: string) {
     super()
@@ -335,10 +348,25 @@ class TableWidget extends WidgetType {
     const wrap = document.createElement('div')
     wrap.className = 'cm-lp-table'
     const grid = document.createElement('table')
+    const source = view.state.facet(notePath)
+    const raw = (td: HTMLElement) => td.dataset.raw ?? ''
     const readTable = (): Table => {
-      const read = (tr: HTMLTableRowElement) => [...tr.cells].map((td) => td.textContent ?? '')
+      const read = (tr: HTMLTableRowElement) => [...tr.cells].map(raw)
       const rows = [...grid.rows]
       return { header: read(rows[0]), delimiter, rows: rows.slice(1).map(read) }
+    }
+    // a cell shows rendered Markdown (links, tags, emphasis) unless it is being edited
+    const show = (td: HTMLElement) => {
+      const html = renderInlineMarkdown(raw(td), source)
+      if (/<[a-z]/.test(html)) td.innerHTML = html
+      else td.textContent = raw(td)
+      td.classList.toggle('is-rendered', /<[a-z]/.test(html))
+    }
+    const edit = (td: HTMLElement) => {
+      if (!td.classList.contains('is-rendered')) return
+      td.textContent = raw(td)
+      td.classList.remove('is-rendered')
+      getSelection()?.setPosition(td.firstChild ?? td, raw(td).length)
     }
     const shown = { text: this.text }
     gridText.set(wrap, shown)
@@ -350,22 +378,44 @@ class TableWidget extends WidgetType {
       shown.text = next
       view.dispatch({ changes: { from, to: from + old.length, insert: next } })
     }
-    const addRow = (cells: string[], header: boolean) => {
+    const cells = () => [...grid.querySelectorAll<HTMLElement>('th, td')]
+    const addRow = (values: string[], header: boolean) => {
       const tr = grid.insertRow()
-      cells.forEach((value, i) => {
+      values.forEach((value, i) => {
         const td = document.createElement(header ? 'th' : 'td')
-        td.textContent = value
+        td.dataset.raw = value
         td.contentEditable = 'plaintext-only'
         td.spellcheck = false
         const align = delimiter[i]
         if (align?.endsWith(':')) td.style.textAlign = align.startsWith(':') ? 'center' : 'right'
-        td.addEventListener('input', commit)
-        td.addEventListener('focus', () => (activeCol = td.cellIndex))
+        show(td)
+        td.addEventListener('mousedown', (e) => {
+          // a plain click on a rendered link follows it, like links elsewhere in Live Preview
+          const a = (e.target as HTMLElement).closest('a')
+          if (!a || e.button !== 0 || document.activeElement === td) return
+          e.preventDefault()
+          followAnchor(a, source, e.metaKey || e.ctrlKey)
+        })
+        td.addEventListener('input', () => {
+          td.dataset.raw = td.textContent ?? ''
+          commit()
+        })
+        td.addEventListener('focus', () => {
+          activeCol = td.cellIndex
+          edit(td)
+        })
+        td.addEventListener('blur', () => show(td))
         td.addEventListener('keydown', (e) => {
           if (e.key === 'Enter') {
             e.preventDefault()
             const below = grid.rows[tr.rowIndex + 1]?.cells[i] as HTMLElement | undefined
             ;(below ?? td).focus()
+          } else if (e.key === 'Tab') {
+            const all = cells()
+            const next = all[all.indexOf(td) + (e.shiftKey ? -1 : 1)]
+            if (!next) return
+            e.preventDefault()
+            next.focus()
           } else if (e.key === 'Escape') {
             e.preventDefault()
             view.focus()
@@ -427,12 +477,15 @@ class TableWidget extends WidgetType {
   }
 }
 
+const BLOCK_CONTAINERS = /^(Document|Blockquote|BulletList|OrderedList|ListItem)$/
+
 function tableDecorations(state: EditorState): DecorationSet {
   const decos: Range<Decoration>[] = []
   const sel = state.selection.ranges
   syntaxTree(state).iterate({
     enter: (node) => {
-      if (node.name !== 'Table') return
+      // tables sit at the top level, in quotes or in lists: skip every other subtree (paragraphs, code, …)
+      if (node.name !== 'Table') return BLOCK_CONTAINERS.test(node.name)
       const from = state.doc.lineAt(node.from).from
       const to = state.doc.lineAt(node.to).to
       const text = state.sliceDoc(from, to)
@@ -475,3 +528,6 @@ export const liveMath = StateField.define<DecorationSet>({
   },
   provide: (f) => EditorView.decorations.from(f),
 })
+
+/** Everything Live Preview adds to the editor of the note at `path`. */
+export const livePreviewExtensions = (path: string) => [livePreview(path), liveTables, liveMath, notePath.of(path)]

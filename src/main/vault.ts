@@ -10,6 +10,7 @@ import type { NoteHistory } from './history'
 export interface FileEntry { path: string; type: 'file' | 'folder'; mtime: number; /** birthtime; 0 when the filesystem does not report one */ created: number; size: number }
 export interface NoteData { path: string; content: string; mtime: number }
 
+/** `code` picks translated text in the renderer (error.<code>); 'EUSER' means `message` is already user-facing. */
 export class VaultError extends Error {
   constructor(public code: string, message: string) {
     super(message)
@@ -70,24 +71,21 @@ export class Vault {
         console.warn('cannot read', dir, (e as Error).message)
         return
       }
-      for (const e of ents) {
-        if (isHiddenName(e.name) || e.isSymbolicLink()) continue
-        const abs = path.join(dir, e.name)
-        if (e.isDirectory()) {
-          try {
-            const st = await fsp.stat(abs)
-            out.push({ path: this.rel(abs), type: 'folder', mtime: st.mtimeMs, created: st.birthtimeMs || 0, size: 0 })
-          } catch {
-            out.push({ path: this.rel(abs), type: 'folder', mtime: 0, created: 0, size: 0 })
+      // stat every entry of a folder, and walk its subfolders, in parallel: big vaults list in a fraction of the time
+      await Promise.all(
+        ents.map(async (e) => {
+          if (isHiddenName(e.name) || e.isSymbolicLink()) return
+          const abs = path.join(dir, e.name)
+          if (e.isDirectory()) {
+            const st = await fsp.stat(abs).catch(() => null)
+            out.push({ path: this.rel(abs), type: 'folder', mtime: st?.mtimeMs ?? 0, created: st?.birthtimeMs || 0, size: 0 })
+            await walk(abs)
+          } else if (e.isFile()) {
+            const st = await fsp.stat(abs).catch(() => null) // null: vanished between readdir and stat
+            if (st) out.push({ path: this.rel(abs), type: 'file', mtime: st.mtimeMs, created: st.birthtimeMs || 0, size: st.size })
           }
-          await walk(abs)
-        } else if (e.isFile()) {
-          try {
-            const st = await fsp.stat(abs)
-            out.push({ path: this.rel(abs), type: 'file', mtime: st.mtimeMs, created: st.birthtimeMs || 0, size: st.size })
-          } catch { /* vanished between readdir and stat */ }
-        }
-      }
+        }),
+      )
     }
     await walk(this.root)
     return out
@@ -207,9 +205,10 @@ export class Vault {
     const a = this.resolve(from)
     const b = this.resolve(to)
     if (a === b) return
-    // Case-only rename on a case-insensitive FS: existsSync(b) is true but it's the same file.
-    const caseOnly = a.toLowerCase() === b.toLowerCase()
-    if (!caseOnly && fs.existsSync(b)) throw new VaultError('EEXIST', 'Destination already exists')
+    // Case-only rename on a case-insensitive FS: existsSync(b) is true but it's the same file. On a
+    // case-sensitive volume "a.md" and "A.md" can both exist, and renaming one must not replace the other.
+    if (fs.existsSync(b) && !(a.toLowerCase() === b.toLowerCase() && fs.statSync(a).ino === fs.statSync(b).ino))
+      throw new VaultError('EEXIST', 'Destination already exists')
     if (b.startsWith(a + path.sep)) throw new VaultError('EINVAL', 'Cannot move a folder into itself')
     await fsp.mkdir(path.dirname(b), { recursive: true })
     await fsp.rename(a, b)

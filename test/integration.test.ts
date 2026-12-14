@@ -42,6 +42,8 @@ describe('synapse:// links', () => {
     expect(notePath('Folder/Note')).toBe('Folder/Note.md')
     expect(notePath('Note.md')).toBe('Note.md')
     expect(notePath('/Note')).toBe('Note.md')
+    expect(notePath('Release 1.5')).toBe('Release 1.5.md')
+    expect(notePath('img/a.png')).toBe('img/a.png')
   })
 
   it('new notes never overwrite and never leave the vault', async () => {

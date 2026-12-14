@@ -30,7 +30,7 @@ export function GraphView() {
   const [pinnedCenter, setPinnedCenter] = useState<string | null>(null)
   const center = settings.local ? (pinnedCenter && model.index.notes.has(pinnedCenter) ? pinnedCenter : followed) : null
   const [panel, setPanel] = useState(false)
-  const sim = useRef<{ nodes: Node[]; edges: [number, number][]; alpha: number; restart: () => void; resetView: () => void } | null>(null)
+  const sim = useRef<{ nodes: Node[]; edges: [number, number][]; alpha: number; restart: () => void; resetView: () => void; wake: () => void } | null>(null)
   // zoom and pan outlive the rebuild that runs on every index change (typing in another pane)
   const lastView = useRef({ x: 0, y: 0, k: 1 })
   const [query, setQuery] = useState('')
@@ -45,6 +45,8 @@ export function GraphView() {
   const match = useMemo(() => (debounced.trim() ? new Set(searchNotes([...model.index.notes.values()], debounced, Infinity).map((h) => h.path)) : null), [debounced, indexVersion])
   const local = settings.local ? { center, depth: settings.depth } : null
   const filter = useRef({ match, orphansOnly, local })
+  // filters, selection and search live in refs the draw loop reads: wake it after every render
+  useEffect(() => sim.current?.wake())
   filter.current = useMemo(() => ({ match, orphansOnly, local }), [match, orphansOnly, settings.local, center, settings.depth])
   const customColors = useModel((s) => s.snap!.vault!.settings.graphColors)
   const groups = useMemo(() => colorGroups([...model.index.notes.keys()].map((p) => groupOf(p, settings.colorBy)), customColors), [indexVersion, settings.colorBy, customColors])
@@ -92,7 +94,14 @@ export function GraphView() {
     let view = lastView.current
     // same nodes and links (an edit that touched no link): keep settling instead of shaking the graph again
     const same = prev.size === nodes.length && nodes.every((n) => prev.get(n.id)?.deg === n.deg)
-    const state = { nodes, edges, alpha: !prev.size ? 1 : same ? sim.current!.alpha : 0.3, restart: () => (state.alpha = 1), resetView: () => (view = { x: 0, y: 0, k: 1 }) }
+    const state = {
+      nodes,
+      edges,
+      alpha: !prev.size ? 1 : same ? sim.current!.alpha : 0.3,
+      restart: () => ((state.alpha = 1), wake()),
+      resetView: () => ((view = { x: 0, y: 0, k: 1 }), wake()),
+      wake: () => wake(),
+    }
     sim.current = state
 
     let w = 0
@@ -106,6 +115,7 @@ export function GraphView() {
       h = cv.clientHeight
       cv.width = w * dpr
       cv.height = h * dpr
+      wake() // resizing clears the canvas
     })
     ro.observe(cv)
 
@@ -136,6 +146,12 @@ export function GraphView() {
 
     const active = model.activeFile
     let raf = 0
+    // frames run while the layout settles or the user interacts, then stop: an idle graph costs nothing
+    let awakeUntil = 0
+    const wake = () => {
+      awakeUntil = performance.now() + 400
+      if (!raf) raf = requestAnimationFrame(draw)
+    }
     const draw = () => {
       if (shownFilter !== filter.current) {
         const was = shownFilter?.local
@@ -226,15 +242,20 @@ export function GraphView() {
         }
       })
       ctx.globalAlpha = 1
-      raf = requestAnimationFrame(draw)
+      raf = state.alpha > 0.002 || drag || pan || performance.now() < awakeUntil ? requestAnimationFrame(draw) : 0
     }
-    raf = requestAnimationFrame(draw)
+    wake()
+    // theme or accent changes repaint an idle graph
+    const themeWatch = new MutationObserver(wake)
+    themeWatch.observe(document.body, { attributes: true, attributeFilter: ['class', 'style'] })
+    themeWatch.observe(document.documentElement, { attributes: true, attributeFilter: ['class', 'style'] })
 
     const pos = (e: MouseEvent | WheelEvent) => {
       const r = cv.getBoundingClientRect()
       return { x: e.clientX - r.left, y: e.clientY - r.top }
     }
     const onDown = (e: PointerEvent) => {
+      wake()
       const p = pos(e)
       const i = hit(p.x, p.y)
       cv.setPointerCapture(e.pointerId)
@@ -244,6 +265,7 @@ export function GraphView() {
       } else pan = { x: p.x, y: p.y, vx: view.x, vy: view.y }
     }
     const onMove = (e: PointerEvent) => {
+      wake()
       const p = pos(e)
       if (drag) {
         const wp = toWorld(p.x, p.y)
@@ -259,6 +281,7 @@ export function GraphView() {
       }
     }
     const onUp = (e: PointerEvent) => {
+      wake()
       if (drag) {
         const n = nodes[drag.node]
         n.fixed = false
@@ -271,6 +294,7 @@ export function GraphView() {
     }
     const onWheel = (e: WheelEvent) => {
       e.preventDefault()
+      wake()
       const p = pos(e)
       const k = Math.min(4, Math.max(0.1, view.k * Math.exp(-e.deltaY * 0.0015)))
       const wx = (p.x - w / 2 - view.x) / view.k
@@ -284,6 +308,7 @@ export function GraphView() {
     return () => {
       lastView.current = view
       cancelAnimationFrame(raf)
+      themeWatch.disconnect()
       ro.disconnect()
       cv.removeEventListener('pointerdown', onDown)
       cv.removeEventListener('pointermove', onMove)
@@ -343,7 +368,7 @@ export function GraphView() {
     if (await model.confirm(t('graph.deleteView', { name: v.name }), t('graph.deleteViewBody', { name: v.name }))) saveViews(views.filter((x) => x.id !== v.id))
   }
   return (
-    <div className="graph-view" data-testid="graph" onKeyDown={(e) => e.key === 'Escape' && (selected.current = null)}>
+    <div className="graph-view" data-testid="graph" onKeyDown={(e) => e.key === 'Escape' && ((selected.current = null), sim.current?.wake())}>
       <canvas ref={canvas} className="graph-canvas" tabIndex={0} aria-label={t('graph.label')} />
       {settings.local && (
         <div className="graph-localbar" role="group" aria-label={t('graph.local')}>

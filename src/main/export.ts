@@ -60,7 +60,8 @@ export function inlineImages(html: string, open: OpenRef): string {
 const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!)
 
 const CSS = (dark: boolean) => `
-:root { color-scheme: ${dark ? 'dark' : 'light'}; --bg: ${dark ? '#15181c' : '#ffffff'}; --ink: ${dark ? '#e6e8eb' : '#1c1f23'}; --ink-2: ${dark ? '#a9afb7' : '#5b626b'}; --line: ${dark ? '#2b3036' : '#e3e6ea'}; --code: ${dark ? '#0f1114' : '#f4f5f7'}; --accent: ${dark ? '#4cc9b0' : '#14806b'}; }
+/* the app's palette (docs/design-system.md) with the default violet signal */
+:root { color-scheme: ${dark ? 'dark' : 'light'}; --bg: ${dark ? '#16171c' : '#fdfcfa'}; --ink: ${dark ? '#ebebf0' : '#1b1b21'}; --ink-2: ${dark ? '#a6a7b4' : '#55565f'}; --line: ${dark ? '#2a2b33' : '#e7e5e0'}; --code: ${dark ? '#111217' : '#f6f5f2'}; --accent: ${dark ? '#9d91ff' : '#5c52a8'}; }
 html { background: var(--bg); color: var(--ink); }
 body { max-width: 760px; margin: 0 auto; padding: 48px 32px; font: 17px/1.65 "New York", Georgia, serif; }
 h1, h2, h3, h4, h5, h6 { line-height: 1.25; margin: 1.6em 0 0.5em; break-after: avoid; }

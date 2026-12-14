@@ -22,10 +22,15 @@ main process (Node)                         renderer (sandboxed, no Node)
 ├─ session.ts   open/create vault, moved-   │                Sidebars, Graph, Modals, Settings
 │               vault detection, snapshot   ├─ code.ts       fence highlighting (both views), Mermaid
 ├─ vault.ts     path-confined fs access     └─ App.tsx       shell, theme application, status bar
-└─ history.ts   note versions in app data   shared/
-preload.ts      contextBridge: invoke(channel) ├─ settings.ts  schema, defaults, validation, migrations, precedence
-                with channel allowlist         ├─ markdown.ts  link/tag/heading parsing, link resolution, index, search, rename rewriting
-                                               └─ templates.ts daily note paths, template placeholders
+├─ history.ts   note versions in app data   ├─ live-preview.ts  Live Preview decorations, table grid, math blocks
+├─ export.ts    HTML/PDF export, static site├─ math.ts      KaTeX
+├─ fonts.ts     user font import            shared/
+├─ integration.ts synapse:// links, capture,├─ settings.ts  schema, defaults, validation, migrations, precedence
+│               menu-bar menu               ├─ markdown.ts  link/tag/heading parsing, link resolution, index, search, rename rewriting
+├─ migrate.ts   Obsidian vault import       ├─ table.ts     GFM table <-> cell grid
+└─ updater.ts   signed in-app updates       ├─ merge.ts     three-way merge, changed span
+preload.ts      contextBridge: invoke(channel) └─ templates.ts daily note paths, template placeholders
+                with channel allowlist
 ```
 
 ## Security boundary

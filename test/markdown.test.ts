@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { parseNote, resolveLink, buildLookup, NoteIndex, rewriteLinks, uniqueName, fuzzyScore, searchNotes, wordCount, parseQuery, SEARCH_SYNTAX, headingRef, headingId, relativeHref, linkMentionLine } from '../src/shared/markdown'
+import { parseNote, resolveLink, buildLookup, NoteIndex, rewriteLinks, uniqueName, fuzzyScore, searchNotes, wordCount, parseQuery, SEARCH_SYNTAX, headingRef, headingId, relativeHref, linkMentionLine, snippetParts } from '../src/shared/markdown'
 import { DICTIONARIES } from '../src/shared/i18n'
 
 describe('parseNote', () => {
@@ -234,5 +234,46 @@ describe('static site links', () => {
   it('headingId matches whatever spelling the link uses', () => {
     expect(headingId('Results | Final')).toBe(headingId('results final'))
     expect(headingId('Conclusioni')).toBe('conclusioni')
+  })
+})
+
+describe('snippetParts', () => {
+  it('shows link labels and marks the link to this note', () => {
+    expect(snippetParts('- [ ] see [[Other|alias]] and [[Me#Head]] now', '[[Me#Head]]')).toEqual([
+      { text: 'see ' }, { text: 'alias', link: 'other' }, { text: ' and ' }, { text: 'Me#Head', link: 'own' }, { text: ' now' },
+    ])
+  })
+  it('handles table-escaped aliases and markdown links', () => {
+    expect(snippetParts('| 1 | [[Me\\|x]] | [doc](Me.md) |', '[doc](Me.md)')).toEqual([
+      { text: '| 1 | ' }, { text: 'x', link: 'other' }, { text: ' | ' }, { text: 'doc', link: 'own' }, { text: ' |' },
+    ])
+  })
+})
+
+describe('review fixes 2026-12', () => {
+  it('reads [[Note\\|alias]] written inside a table and keeps the escape on rename', () => {
+    const [l] = parseNote('| a | [[Note\\|alias]] |').links
+    expect(l).toMatchObject({ target: 'Note', alias: 'alias', escapedPipe: true })
+    const before = buildLookup(['Note.md', 't.md'])
+    const after = buildLookup(['New.md', 't.md'])
+    expect(rewriteLinks('| a | [[Note\\|alias]] |', 't.md', new Map([['Note.md', 'New.md']]), before, after)).toBe('| a | [[New\\|alias]] |')
+  })
+  it('a fence line with an info string does not close a code block', () => {
+    expect(parseNote('```\n```md\n[[Inside]]\n```\n[[Outside]]').links.map((l) => l.target)).toEqual(['Outside'])
+  })
+  it('renaming keeps other links pointing where they pointed', () => {
+    const before = buildLookup(['a/Note.md', 'b/Other.md', 'x.md'])
+    const after = buildLookup(['a/Other.md', 'b/Other.md', 'x.md'])
+    expect(rewriteLinks('[[Other]] [[Note]]', 'x.md', new Map([['a/Note.md', 'a/Other.md']]), before, after)).toBe('[[b/Other]] [[a/Other]]')
+  })
+  it('search returns the best hits, not the first ones', () => {
+    const notes = Array.from({ length: 5 }, (_, i) => ({ path: `n${i}.md`, content: 'apple', meta: parseNote('apple') }))
+    notes.push({ path: 'apple.md', content: 'apple', meta: parseNote('apple') })
+    expect(searchNotes(notes, 'apple', 2)[0].path).toBe('apple.md')
+  })
+  it('resolves decomposed (NFD) file names from composed link text', () => {
+    const nfd = 'a/Café.md'
+    const lookup = buildLookup([nfd, 'b/Café.md'])
+    expect(resolveLink('a/Café', 'x.md', lookup)).toBe(nfd)
   })
 })

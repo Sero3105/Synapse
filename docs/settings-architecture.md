@@ -4,9 +4,9 @@
 
 | Layer | File | Owner | Contents |
 |---|---|---|---|
-| A. Global | `~/Library/Application Support/Synapse/settings.json` | `AppStore` (main process) | `prefs` (all preferences), `layout` (sidebars, ribbon), `hotkeys` |
+| A. Global | `~/Library/Application Support/Synapse/settings.json` | `AppStore` (main process) | `prefs` (all preferences), `layout` (sidebars), `hotkeys`, `language`, `checkUpdates`, `capture`, `menuBarIcon` |
 | A. Registry | `~/Library/Application Support/Synapse/vaults.json` | `AppStore` | known vaults `{id: {path, ts}}`, `lastOpen` |
-| A. Window | `~/Library/Application Support/Synapse/window.json` | `AppStore` | bounds, maximized |
+| A. Window | `~/Library/Application Support/Synapse/window.json` | `AppStore` | bounds and maximized state of the last window, plus one entry per vault (last 50) |
 | B. Vault | `<vault>/.synapse/settings.json` | `VaultStore` | `vaultId`, `overrides` (subset of prefs), `graph`, `attachmentFolder` |
 | B. Workspace | `<vault>/.synapse/workspace.json` | `VaultStore` | panes, tabs, history, cursor/scroll, expanded folders |
 

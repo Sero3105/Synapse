@@ -28,7 +28,7 @@
 - **Plain files, no lock-in.** Every note is a `.md` file in a normal folder. Open the same folder in any editor, sync it however you like, back it up with Time Machine.
 - **Preferences that stay put.** Theme, fonts, editor behaviour and hotkeys are global. Switching vaults never resets them, and any single preference can still be overridden for one vault.
 - **Built for long writing sessions.** A serif page (New York) on a quiet graphite workspace, with comfortable line length and nothing moving while you type.
-- **Links are the point.** Wiki links with autocomplete, backlinks with context, unlinked mentions, outgoing links, tags and a live graph. The single mint accent marks connections and nothing else.
+- **Links are the point.** Wiki links with autocomplete, backlinks with context, unlinked mentions, outgoing links, tags and a live graph. One accent colour (violet by default, yours to choose) marks connections and nothing else.
 
 ## Screenshots
 

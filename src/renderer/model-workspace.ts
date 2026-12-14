@@ -286,7 +286,7 @@ export abstract class WorkspaceModel extends BufferModel {
     const [linkpath] = splitLink(target)
     if (!linkpath) return
     if (INVALID_NAME.test(basename(linkpath))) return this.notice(t('notice.cannotCreate'), true)
-    const path = linkpath.endsWith('.md') ? linkpath : `${linkpath}.md`
+    const path = isMd(linkpath) ? linkpath : `${linkpath}.md`
     await this.createNote({ path, where })
   }
 

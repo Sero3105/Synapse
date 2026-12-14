@@ -15,15 +15,8 @@ export type Theme = 'dark' | 'light' | 'system'
 export type ViewMode = 'source' | 'preview'
 export type CorePlugin = 'graph' | 'backlinks' | 'outgoing' | 'tags' | 'outline' | 'search' | 'wordCount'
 
-export const CORE_PLUGINS: { id: CorePlugin; name: string; desc: string }[] = [
-  { id: 'search', name: 'Search', desc: 'Search across all notes in the vault.' },
-  { id: 'backlinks', name: 'Backlinks', desc: 'Show notes that link to the current note.' },
-  { id: 'outgoing', name: 'Outgoing links', desc: 'Show links leaving the current note.' },
-  { id: 'graph', name: 'Graph view', desc: 'Visualize links between notes.' },
-  { id: 'tags', name: 'Tags view', desc: 'List all tags with counts.' },
-  { id: 'outline', name: 'Outline', desc: 'Show the headings of the current note.' },
-  { id: 'wordCount', name: 'Word count', desc: 'Show word and character counts in the status bar.' },
-]
+/** Core plugins in Settings order; their names and descriptions are the `plugin.*` texts in i18n. */
+export const CORE_PLUGINS: { id: CorePlugin }[] = (['search', 'backlinks', 'outgoing', 'graph', 'tags', 'outline', 'wordCount'] as const).map((id) => ({ id }))
 
 /** Preferences: set globally, optionally overridden per vault. */
 export interface Prefs {

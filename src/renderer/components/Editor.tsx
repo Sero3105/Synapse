@@ -1,18 +1,19 @@
 import { useEffect, useRef } from 'react'
 import { EditorView, keymap, lineNumbers, drawSelection, highlightActiveLine, Decoration, MatchDecorator, ViewPlugin, ViewUpdate, DecorationSet, dropCursor, rectangularSelection, crosshairCursor, gutters } from '@codemirror/view'
-import { EditorState, Compartment, EditorSelection } from '@codemirror/state'
+import { EditorState, Compartment, EditorSelection, Transaction } from '@codemirror/state'
 import { defaultKeymap, history, historyKeymap, indentWithTab } from '@codemirror/commands'
 import { markdown, markdownLanguage } from '@codemirror/lang-markdown'
 import { syntaxHighlighting, HighlightStyle, indentUnit, bracketMatching, syntaxTree, foldGutter, foldKeymap } from '@codemirror/language'
 import { searchKeymap, highlightSelectionMatches, search } from '@codemirror/search'
 import { autocompletion, closeBrackets, closeBracketsKeymap, CompletionContext, completionKeymap, completionStatus, startCompletion, type Completion } from '@codemirror/autocomplete'
 import { tags as t } from '@lezer/highlight'
-import { model, useModel, Tab } from '../model'
+import { model, useModel, Tab, isMd } from '../model'
 import { api } from '../api'
 import { noteTitle, shortestLinkText, fuzzyScore, headingRef, INVALID_NAME } from '../../shared/markdown'
 import { t as tr } from '../../shared/i18n'
-import { livePreview, liveTables, liveMath } from '../live-preview'
+import { livePreviewExtensions } from '../live-preview'
 import { codeLanguage } from '../code'
+import { changedSpan } from '../../shared/merge'
 import { frontmatter, frontmatterLines } from '../frontmatter'
 
 const hl = HighlightStyle.define([
@@ -176,7 +177,7 @@ function wikiCompletions(path: string) {
       .sort((a, b) => b.s - a.s)
       .slice(0, 50)
       .map(({ f }) => ({
-        label: f.endsWith('.md') ? noteTitle(f) : f.slice(f.lastIndexOf('/') + 1),
+        label: isMd(f) ? noteTitle(f) : f.slice(f.lastIndexOf('/') + 1),
         detail: f.includes('/') ? f.slice(0, f.lastIndexOf('/')) : undefined,
         apply: (view: EditorView, _c: unknown, from: number, to: number) => {
           const text = shortestLinkText(f, model.index.lookup)
@@ -233,18 +234,19 @@ export function Editor({ tab, paneId }: { tab: Tab; paneId: string }) {
           c.tab.of([EditorState.tabSize.of(p.tabSize), indentUnit.of(' '.repeat(p.tabSize))]),
           c.spell.of(EditorView.contentAttributes.of({ spellcheck: String(p.spellcheck), autocorrect: 'off' })),
           c.pair.of(p.autoPairBrackets ? closeBrackets() : []),
-          c.live.of(p.livePreview ? [livePreview(path), liveTables, liveMath] : []),
+          c.live.of(p.livePreview ? livePreviewExtensions(path) : []),
           keymap.of([...closeBracketsKeymap, ...completionKeymap, ...searchKeymap, ...historyKeymap, ...foldKeymap, indentWithTab, ...defaultKeymap]),
           EditorView.updateListener.of((u) => {
             if (u.docChanged) model.edit(path, u.state.doc.toString())
             // Whatever put the brackets there (Option-key layouts, paste, IME), if the cursor sits
             // after [[… and no popup is open, open it: do not rely on CodeMirror's typing trigger.
-            if (u.docChanged && completionStatus(u.state) === null) {
+            if (u.docChanged && u.view.hasFocus && completionStatus(u.state) === null) {
               const head = u.state.selection.main.head
               const line = u.state.doc.lineAt(head)
               if (/\[\[[^[\]\n]*$/.test(line.text.slice(0, head - line.from))) startCompletion(u.view)
             }
-            if (u.selectionSet || u.docChanged) {
+            // only the editor being typed in drives the status bar (the same note may be open in another pane)
+            if ((u.selectionSet || u.docChanged) && u.view.hasFocus) {
               const head = u.state.selection.main.head
               const line = u.state.doc.lineAt(head)
               model.updateTab(tab.id, { cursor: head }, false)
@@ -307,10 +309,9 @@ export function Editor({ tab, paneId }: { tab: Tab; paneId: string }) {
     const latest = model.state.buffers[path]?.content
     if (!v || latest === undefined) return
     const cur = v.state.doc.toString()
-    if (cur !== latest) {
-      const head = Math.min(v.state.selection.main.head, latest.length)
-      v.dispatch({ changes: { from: 0, to: cur.length, insert: latest }, selection: { anchor: head } })
-    }
+    // replace only the span that changed, so the cursor, folds and undo history around it stay put;
+    // the change is not the user's typing here, so Cmd+Z must not revert it (e.g. a rename's link fix)
+    if (cur !== latest) v.dispatch({ changes: changedSpan(cur, latest), annotations: Transaction.addToHistory.of(false) })
   }, [buffer?.content])
 
   // preference changes
@@ -324,7 +325,7 @@ export function Editor({ tab, paneId }: { tab: Tab; paneId: string }) {
         c.tab.reconfigure([EditorState.tabSize.of(prefs.tabSize), indentUnit.of(' '.repeat(prefs.tabSize))]),
         c.spell.reconfigure(EditorView.contentAttributes.of({ spellcheck: String(prefs.spellcheck), autocorrect: 'off' })),
         c.pair.reconfigure(prefs.autoPairBrackets ? closeBrackets() : []),
-        c.live.reconfigure(prefs.livePreview ? [livePreview(path), liveTables, liveMath] : []),
+        c.live.reconfigure(prefs.livePreview ? livePreviewExtensions(path) : []),
       ],
     })
   }, [prefs.showLineNumber, prefs.tabSize, prefs.spellcheck, prefs.autoPairBrackets, prefs.livePreview])
@@ -349,6 +350,7 @@ export function Editor({ tab, paneId }: { tab: Tab; paneId: string }) {
 function handleFiles(files: FileList | undefined, view: EditorView, notePath: string, e: Event) {
   if (!files || !files.length) return false
   e.preventDefault()
+  const at = view.state.selection.main
   ;(async () => {
     const links: string[] = []
     for (const f of Array.from(files)) {
@@ -356,7 +358,13 @@ function handleFiles(files: FileList | undefined, view: EditorView, notePath: st
       const saved = await model.saveAttachment(name, new Uint8Array(await f.arrayBuffer()), notePath)
       if (saved) links.push(`![[${shortestLinkText(saved, model.index.lookup)}]]`)
     }
-    if (links.length) view.dispatch(view.state.replaceSelection(links.join('\n')))
-  })()
+    if (!links.length) return
+    if (view.dom.isConnected) view.dispatch(view.state.replaceSelection(links.join('\n')))
+    else {
+      // the tab closed or switched while saving: put the links where the cursor was, in the note itself
+      const text = model.state.buffers[notePath]?.content
+      if (text !== undefined) model.edit(notePath, text.slice(0, at.from) + links.join('\n') + text.slice(Math.min(at.to, text.length)))
+    }
+  })().catch((err) => model.error(err))
   return true
 }

@@ -39,16 +39,22 @@ export abstract class BufferModel extends ModelBase {
       this.mapTabs((x) => (x.preview && x.path === path ? { ...x, preview: undefined } : x))
     }
     this.setBuffer(path, { ...b, content })
-    this.index.upsert(path, content)
+    // re-indexing parses the whole note: do it once typing pauses, not on every keystroke
+    this.pendingIndex.set(path, content)
     this.bumpIndex()
     clearTimeout(this.saveTimers.get(path))
     this.saveTimers.set(path, window.setTimeout(() => this.save(path), 800))
   }
 
   private indexTimer = 0
+  private pendingIndex = new Map<string, string>()
   private bumpIndex() {
     clearTimeout(this.indexTimer)
-    this.indexTimer = window.setTimeout(() => this.set({ indexVersion: this.state.indexVersion + 1 }), 250)
+    this.indexTimer = window.setTimeout(() => {
+      for (const [p, c] of this.pendingIndex) if (this.state.buffers[p]?.content === c) this.index.upsert(p, c)
+      this.pendingIndex.clear()
+      this.set({ indexVersion: this.state.indexVersion + 1 })
+    }, 250)
   }
 
   isDirty(path: string) {
@@ -56,9 +62,20 @@ export abstract class BufferModel extends ModelBase {
     return !!b && b.content !== b.saved
   }
 
-  /** Save a buffer. Refuses to clobber external modifications (conflict banner instead). */
-  async save(path: string, force = false): Promise<boolean> {
+  /** Save a buffer. Refuses to clobber external modifications (conflict banner instead). Saves of one
+   *  path run one after another: a second write sent with the first one's stale mtime would look like
+   *  an edit made outside Synapse. */
+  save(path: string, force = false): Promise<boolean> {
     clearTimeout(this.saveTimers.get(path))
+    const next = (this.saving.get(path) ?? Promise.resolve(true)).then(() => this.write(path, force))
+    this.saving.set(path, next)
+    void next.then(() => this.saving.get(path) === next && this.saving.delete(path))
+    return next
+  }
+
+  private saving = new Map<string, Promise<boolean>>()
+
+  private async write(path: string, force: boolean): Promise<boolean> {
     const b = this.state.buffers[path]
     if (!b) return true
     if (!force && (b.conflict || b.content === b.saved)) return !b.conflict

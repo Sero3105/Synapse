@@ -17,7 +17,8 @@ export interface Command {
 }
 
 const hasVault = () => !!model.state.snap?.vault
-const hasEditor = () => !!model.activeEditor
+// typing in a Live Preview table cell is outside CodeMirror's selection: editor commands would hit another spot
+const hasEditor = () => !!model.activeEditor && !document.activeElement?.closest('.cm-lp-table')
 const hasNote = () => model.activeTab.kind === 'note'
 const plugin = (id: keyof typeof model.prefs.corePlugins) => () => hasVault() && model.prefs.corePlugins[id]
 const ed = (fn: (v: NonNullable<typeof model.activeEditor>) => void) => () => {

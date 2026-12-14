@@ -7,6 +7,8 @@ export interface Link {
   subpath: string
   alias: string
   embed: boolean
+  /** The alias pipe was written `\|` (wiki links inside tables). */
+  escapedPipe?: boolean
   kind: 'wiki' | 'md'
   /** Character offsets of the whole link in the source text. */
   start: number
@@ -24,7 +26,7 @@ export interface NoteMeta { links: Link[]; tags: string[]; headings: Heading[]; 
 /** Ranges inside fenced/inline code where links and tags are not parsed. */
 function codeRanges(text: string): [number, number][] {
   const ranges: [number, number][] = []
-  const fence = /^(\s{0,3})(`{3,}|~{3,})[^\n]*\n[\s\S]*?(?:^\1?\2[^\n]*$|(?![\s\S]))/gm
+  const fence = /^(\s{0,3})(`{3,}|~{3,})[^\n]*\n[\s\S]*?(?:^ {0,3}\2[`~]*[ \t]*$|(?![\s\S]))/gm
   let m: RegExpExecArray | null
   while ((m = fence.exec(text))) ranges.push([m.index, m.index + m[0].length])
   const inline = /`[^`\n]+`/g
@@ -34,7 +36,7 @@ function codeRanges(text: string): [number, number][] {
 
 const inRanges = (r: [number, number][], i: number) => r.some(([a, b]) => i >= a && i < b)
 
-function lineAt(text: string, offset: number, lineStarts: number[]) {
+function lineAt(offset: number, lineStarts: number[]) {
   let lo = 0
   let hi = lineStarts.length - 1
   while (lo < hi) {
@@ -75,7 +77,10 @@ export function parseNote(text: string): NoteMeta {
   const wiki = /(!?)\[\[([^\[\]\n]+?)\]\]/g
   while ((m = wiki.exec(text))) {
     if (inRanges(code, m.index) || m.index < fmEnd) continue
-    const [raw, alias = ''] = splitOnce(m[2], '|')
+    let [raw, alias = ''] = splitOnce(m[2], '|')
+    // inside a table the alias pipe is written escaped: [[Note\|alias]]
+    const escapedPipe = m[2].includes('|') && raw.endsWith('\\')
+    if (escapedPipe) raw = raw.slice(0, -1)
     let [target, subpath = ''] = splitOnce(raw, '#')
     // [[Note^id]] is the same block link as [[Note#^id]]; keep one form inside
     if (!subpath && target.includes('^')) {
@@ -83,7 +88,7 @@ export function parseNote(text: string): NoteMeta {
       target = t
       subpath = `^${id}`
     }
-    links.push({ target: target.trim(), subpath, alias, embed: m[1] === '!', kind: 'wiki', start: m.index, end: m.index + m[0].length, line: lineAt(text, m.index, lineStarts) })
+    links.push({ target: target.trim(), subpath, alias, escapedPipe, embed: m[1] === '!', kind: 'wiki', start: m.index, end: m.index + m[0].length, line: lineAt(m.index, lineStarts) })
   }
 
   const md = /(!?)\[([^\]\n]*)\]\(([^)\s]+)(?:\s+"[^"]*")?\)/g
@@ -96,7 +101,7 @@ export function parseNote(text: string): NoteMeta {
       decoded = decodeURI(url)
     } catch { /* keep raw */ }
     const [target, subpath = ''] = splitOnce(decoded, '#')
-    links.push({ target, subpath, alias: m[2], embed: m[1] === '!', kind: 'md', start: m.index, end: m.index + m[0].length, line: lineAt(text, m.index, lineStarts) })
+    links.push({ target, subpath, alias: m[2], embed: m[1] === '!', kind: 'md', start: m.index, end: m.index + m[0].length, line: lineAt(m.index, lineStarts) })
   }
   links.sort((a, b) => a.start - b.start)
 
@@ -113,14 +118,14 @@ export function parseNote(text: string): NoteMeta {
   const hRe = /^(#{1,6})[ \t]+(.+?)[ \t#]*$/gm
   while ((m = hRe.exec(text))) {
     if (inRanges(code, m.index) || m.index < fmEnd) continue
-    headings.push({ level: m[1].length, text: m[2], line: lineAt(text, m.index, lineStarts) })
+    headings.push({ level: m[1].length, text: m[2], line: lineAt(m.index, lineStarts) })
   }
 
   const blocks: BlockRef[] = []
   const bRe = /[ \t]\^([A-Za-z0-9_-]+)[ \t]*$/gm
   while ((m = bRe.exec(text))) {
     if (inRanges(code, m.index) || m.index < fmEnd) continue
-    blocks.push({ id: m[1], line: lineAt(text, m.index, lineStarts) })
+    blocks.push({ id: m[1], line: lineAt(m.index, lineStarts) })
   }
 
   return { links, tags: [...tags], headings, blocks }
@@ -140,7 +145,7 @@ export const noteTitle = (p: string) => stripMd(basename(p))
 export function buildLookup(paths: string[]): Map<string, string[]> {
   const map = new Map<string, string[]>()
   for (const p of paths) {
-    const k = basename(p).normalize('NFC').toLowerCase()
+    const k = nameKey(basename(p))
     const list = map.get(k)
     if (list) list.push(p)
     else map.set(k, [p])
@@ -148,6 +153,9 @@ export function buildLookup(paths: string[]): Map<string, string[]> {
   for (const list of map.values()) list.sort(byDepthThenAlpha)
   return map
 }
+
+/** Comparison key for names: macOS may store file names decomposed (NFD), links are typed composed. */
+const nameKey = (s: string) => s.normalize('NFC').toLowerCase()
 
 const byDepthThenAlpha = (a: string, b: string) => a.split('/').length - b.split('/').length || a.localeCompare(b)
 
@@ -167,7 +175,7 @@ export function resolveLink(target: string, sourcePath: string, lookup: Map<stri
   }
   if (!cands) return null
   if (!n.includes('/') && cands.length === 1) return cands[0]
-  const srcDir = dirname(sourcePath).toLowerCase()
+  const srcDir = nameKey(dirname(sourcePath))
   if (n.startsWith('./') || n.startsWith('../')) {
     let dir = srcDir
     let rest = n.replace(/^\.\//, '')
@@ -176,17 +184,17 @@ export function resolveLink(target: string, sourcePath: string, lookup: Map<stri
       dir = dirname(dir)
     }
     const full = dir ? `${dir}/${rest}` : rest
-    return cands.find((c) => c.toLowerCase() === full) ?? null
+    return cands.find((c) => nameKey(c) === full) ?? null
   }
   if (n.startsWith('/')) n = n.slice(1)
-  const exact = cands.find((c) => c.toLowerCase() === n)
+  const exact = cands.find((c) => nameKey(c) === n)
   if (exact) return exact
   if (target.startsWith('/')) return null
   const suffix = cands.filter((c) => {
-    const l = c.toLowerCase()
+    const l = nameKey(c)
     return l === n || l.endsWith('/' + n)
   })
-  const near = suffix.filter((c) => srcDir && c.toLowerCase().startsWith(srcDir + '/'))
+  const near = suffix.filter((c) => srcDir && nameKey(c).startsWith(srcDir + '/'))
   return near[0] ?? suffix[0] ?? null
 }
 
@@ -207,7 +215,7 @@ export function relativeHref(from: string, to: string): string {
 
 /** Shortest link text that uniquely resolves to `path` (reference default "shortest"). */
 export function shortestLinkText(path: string, lookup: Map<string, string[]>): string {
-  const same = lookup.get(basename(path).toLowerCase()) ?? []
+  const same = lookup.get(nameKey(basename(path))) ?? []
   const p = path.toLowerCase().endsWith('.md') ? stripMd(path) : path
   return same.length <= 1 ? basename(p) : p
 }
@@ -250,7 +258,7 @@ const STOPWORDS = new Set(
 export function noteTerms(content: string): Map<string, number> {
   const text = content
     .slice(frontmatterEnd(content))
-    .replace(/^(\s{0,3})(`{3,}|~{3,})[^\n]*\n[\s\S]*?(?:^\1?\2[^\n]*$|(?![\s\S]))/gm, ' ')
+    .replace(/^(\s{0,3})(`{3,}|~{3,})[^\n]*\n[\s\S]*?(?:^ {0,3}\2[`~]*[ \t]*$|(?![\s\S]))/gm, ' ')
     .replace(/`[^`\n]+`|https?:\/\/\S+/g, ' ')
     .toLowerCase()
   const out = new Map<string, number>()
@@ -322,7 +330,7 @@ export class NoteIndex {
     const linked = new Set(this.backlinks(path).map((b) => b.source))
     const out: { source: string; line: number; text: string }[] = []
     for (const n of this.notes.values()) {
-      if (n.path === path || linked.has(n.path)) continue
+      if (n.path === path || linked.has(n.path) || !re.test(n.content)) continue
       const lines = n.content.split('\n')
       for (let i = 0; i < lines.length; i++) {
         const stripped = lines[i].replace(/\[\[[^\]]*\]\]|\[[^\]]*\]\([^)]*\)/g, '')
@@ -461,9 +469,8 @@ export function searchNotes(notes: IndexedNote[], query: string, limit = 200): S
     }
     const titleMatch = textTerms.some((t) => noteTitle(pathL).includes(t))
     hits.push({ path: n.path, titleMatch, matches })
-    if (hits.length >= limit) break
   }
-  return hits.sort((a, b) => Number(b.titleMatch) - Number(a.titleMatch) || b.matches.length - a.matches.length || a.path.localeCompare(b.path))
+  return hits.sort((a, b) => Number(b.titleMatch) - Number(a.titleMatch) || b.matches.length - a.matches.length || a.path.localeCompare(b.path)).slice(0, limit)
 }
 
 /** Subsequence fuzzy score (higher is better), or -1 if no match. */
@@ -509,13 +516,16 @@ export function rewriteLinks(
   for (const l of meta.links) {
     if (!l.target) continue
     const old = resolveLink(l.target, sourcePath, before)
-    const neu = old ? moves.get(old) : undefined
+    if (!old) continue
+    // a moved target gets its new path; any other target whose link text would now resolve
+    // elsewhere (rename a/Note -> a/Other while b/Other exists) gets a longer, unambiguous text
+    const neu = moves.get(old) ?? (l.kind === 'wiki' && resolveLink(l.target, sourcePath, after) !== old ? old : undefined)
     if (!neu) continue
     const sub = l.subpath ? '#' + l.subpath : ''
     let text: string
     if (l.kind === 'wiki') {
       const target = shortestLinkText(neu, after)
-      text = `${l.embed ? '!' : ''}[[${target}${sub}${l.alias ? '|' + l.alias : ''}]]`
+      text = `${l.embed ? '!' : ''}[[${target}${sub}${l.alias ? (l.escapedPipe ? '\\|' : '|') + l.alias : ''}]]`
     } else {
       text = `${l.embed ? '!' : ''}[${l.alias}](${encodeURI(neu).replace(/\(/g, '%28').replace(/\)/g, '%29')}${sub ? encodeURI(sub) : ''})`
     }
@@ -541,4 +551,24 @@ export const INVALID_NAME = /[\\/:*?"<>|#^[\]]/
 export function wordCount(text: string) {
   const words = text.match(/[\p{L}\p{N}][\p{L}\p{N}'’_-]*/gu)
   return { words: words?.length ?? 0, chars: text.length }
+}
+
+const SNIPPET_LINK = /!?\[\[([^\]|#]*)(#[^\]|]*)?(?:\\?\|([^\]]*))?\]\]|!?\[([^\]]*)\]\([^)]*\)/g
+
+/** A backlink's line as readers see it: link labels instead of brackets, the link to this note marked. */
+export function snippetParts(line: string, own: string): { text: string; link?: 'own' | 'other' }[] {
+  const out: { text: string; link?: 'own' | 'other' }[] = []
+  const body = line.trim().replace(/^(?:[-*+]|\d+[.)]|>)\s+(?:\[[ xX]\]\s+)?/, '').slice(0, 300)
+  let last = 0
+  let marked = false
+  for (const m of body.matchAll(SNIPPET_LINK)) {
+    if (m.index > last) out.push({ text: body.slice(last, m.index) })
+    const label = m[4] ?? (m[3] || (m[1] + (m[2] ?? '')) || (m[2] ?? '').slice(1))
+    const isOwn: boolean = !marked && m[0] === own
+    marked ||= isOwn
+    out.push({ text: label, link: isOwn ? 'own' : 'other' })
+    last = m.index + m[0].length
+  }
+  if (last < body.length) out.push({ text: body.slice(last) })
+  return out
 }

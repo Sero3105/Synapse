@@ -31,3 +31,11 @@ describe('tables', () => {
     expect(parseTable('just text')).toBeNull()
   })
 })
+
+describe('rows wider than the header', () => {
+  it('widen the table instead of losing text', () => {
+    const t = parseTable('| a | b |\n|---|---|\n| b | [[Note|x]] | extra |')!
+    expect(t.header).toEqual(['a', 'b', '', ''])
+    expect(formatTable(t)).toContain('| b | [[Note | x]] | extra |')
+  })
+})

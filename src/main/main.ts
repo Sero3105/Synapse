@@ -225,7 +225,7 @@ const handlers: Record<string, Handler> = {
   'fs:openFile': async (ctx, p) => {
     // the real target must be a regular .pdf file: a symlink named x.pdf could point at an app
     const abs = fs.realpathSync(requireVault(ctx).vault.resolve(p))
-    if (!/\.pdf$/i.test(abs) || !fs.statSync(abs).isFile()) throw new VaultError('EINVAL', 'Only PDF files can be opened')
+    if (!/\.pdf$/i.test(abs) || !fs.statSync(abs).isFile()) throw new VaultError('EUSER', t('error.onlyPdf'))
     const err = await shell.openPath(abs)
     if (err) throw new VaultError('EUNKNOWN', err)
   },
@@ -266,14 +266,14 @@ const handlers: Record<string, Handler> = {
   // Uses the release found at launch, never a URL from the renderer.
   'update:install': async () => {
     const info = await checkForUpdate()
-    if (!info || !app.isPackaged) throw new VaultError('EINVAL', t('update.none'))
+    if (!info || !app.isPackaged) throw new VaultError('EUSER', t('update.none'))
     const swap = await prepareUpdate(info, path.resolve(process.execPath, '../../..'), app.getVersion(), (u) => net.fetch(u))
     swap()
     app.quit()
   },
   'shell:openExternal': (_ctx, url) => {
     const u = new URL(String(url))
-    if (!['http:', 'https:', 'mailto:'].includes(u.protocol)) throw new VaultError('EINVAL', 'Unsupported link')
+    if (!['http:', 'https:', 'mailto:'].includes(u.protocol)) throw new VaultError('EUSER', t('error.badLink'))
     return shell.openExternal(u.toString())
   },
 }
@@ -292,6 +292,15 @@ for (const [channel, fn] of Object.entries(handlers)) {
 }
 
 // ---------- window ----------
+/** The page colour of the theme the window will show (--ground), so it never flashes another colour while loading. */
+function groundColor() {
+  const theme = resolvePrefs(store.getGlobal(), null).theme
+  return theme === 'dark' || (theme === 'system' && nativeTheme.shouldUseDarkColors) ? '#16171c' : '#fdfcfa'
+}
+
+/** Isolated, sandboxed renderer: the same for every window, so no window drifts from the others. */
+const WEB_PREFERENCES = { preload: path.join(__dirname, '../preload/preload.js'), contextIsolation: true, nodeIntegration: false, sandbox: true, spellcheck: true }
+
 /** `vaultId`: the vault the window is for, so it comes back where that vault's window was. */
 function createWindow(current: OpenVault | null = null, vaultId = current?.id): Ctx {
   const taken = [...windows.values()].map((c) => c.win.getNormalBounds())
@@ -307,15 +316,8 @@ function createWindow(current: OpenVault | null = null, vaultId = current?.id): 
     title: current ? `${path.basename(current.vault.root)} - Synapse` : 'Synapse',
     titleBarStyle: 'hidden',
     trafficLightPosition: { x: 14, y: 13 },
-    backgroundColor: '#0e1012',
-    webPreferences: {
-      preload: path.join(__dirname, '../preload/preload.js'),
-      contextIsolation: true,
-      nodeIntegration: false,
-      sandbox: true,
-      spellcheck: true,
-      plugins: true, // Chromium's PDF viewer, for PDF tabs
-    },
+    backgroundColor: groundColor(),
+    webPreferences: { ...WEB_PREFERENCES, plugins: true }, // plugins: Chromium's PDF viewer, for PDF tabs
   })
   const ctx: Ctx = { win, current, watcher: null }
   windows.set(win.webContents.id, ctx)
@@ -562,8 +564,8 @@ function showCapture() {
       skipTaskbar: true,
       // a panel takes the keyboard without bringing the other Synapse windows forward, also over full-screen apps
       type: 'panel',
-      backgroundColor: '#0e1012',
-      webPreferences: { preload: path.join(__dirname, '../preload/preload.js'), contextIsolation: true, nodeIntegration: false, sandbox: true, spellcheck: true },
+      backgroundColor: groundColor(),
+      webPreferences: WEB_PREFERENCES,
     }))
     win.webContents.on('will-navigate', (e) => e.preventDefault())
     win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }))
@@ -597,7 +599,7 @@ function showCapture() {
 const captureHandlers: Record<string, (...args: unknown[]) => unknown> = {
   'capture:save': async (text) => {
     const folder = targetVaultPath()
-    if (!folder) throw new VaultError('ENOVAULT', t('capture.noVault'))
+    if (!folder) throw new VaultError('EUSER', t('capture.noVault'))
     // the open window's vault when there is one, so its own watcher and history see the write
     const open = windowWithVault(folder)?.current ?? (await openVault(store, folder, trash))
     const saved = await capture(open.vault, store.getGlobal().capture.target, String(text ?? ''))

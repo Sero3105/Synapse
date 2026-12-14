@@ -34,9 +34,12 @@ export function parseTable(text: string): Table | null {
   const header = splitRow(lines[0])
   const delimiter = splitRow(lines[1])
   if (!delimiter.every((d) => /^:?-+:?$/.test(d.replace(/\s/g, '')))) return null
-  const width = header.length
-  const fit = (r: string[]) => (r.length >= width ? r.slice(0, width) : [...r, ...Array(width - r.length).fill('')])
-  return { header, delimiter: fit(delimiter).map((d) => d || '---'), rows: lines.slice(2).map((l) => fit(splitRow(l))) }
+  const body = lines.slice(2).map(splitRow)
+  // a row wider than the header (e.g. an unescaped [[Note|alias]]) widens the table: editing a
+  // cell rewrites every row, and cutting it to the header would delete the extra text
+  const width = Math.max(header.length, ...body.map((r) => r.length))
+  const fit = (r: string[]) => [...r.slice(0, width), ...Array(Math.max(0, width - r.length)).fill('')]
+  return { header: fit(header), delimiter: fit(delimiter.slice(0, header.length)).map((d) => d || '---'), rows: body.map(fit) }
 }
 
 /** New table with an empty column inserted to the right of `after`. The original is untouched. */

@@ -1,6 +1,7 @@
 // macOS integration without electron imports, so it is unit-testable: synapse:// links,
 // quick capture into the vault, and the menu-bar menu.
 import { Vault } from './vault'
+import { ATTACHMENT_EXT } from '../shared/attachments'
 import { uniqueName, noteTitle } from '../shared/markdown'
 import { DAILY_TEMPLATE, isoDate, fillTemplate, dailyNotePath } from '../shared/templates'
 
@@ -36,8 +37,8 @@ export function parseSynapseUrl(raw: string): SynapseUrl | null {
   return null
 }
 
-/** A vault-relative note path from a link: `.md` is optional, as in [[links]]. */
-export const notePath = (file: string) => (/\.[a-z0-9]{1,8}$/i.test(file) ? file : `${file}.md`).replace(/^\/+/, '')
+/** A vault-relative note path from a link: `.md` is optional, as in [[links]]; "Release 1.5" is a note too. */
+export const notePath = (file: string) => (/\.md$/i.test(file) || ATTACHMENT_EXT.test(file) ? file : `${file}.md`).replace(/^\/+/, '')
 
 /** The registered vault a link names (folder name, case-insensitive, or id). */
 export function findVault(vaults: Record<string, { path: string }>, name: string): string | null {

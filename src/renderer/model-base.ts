@@ -163,14 +163,15 @@ export abstract class ModelBase {
     this.setWs({ ...ws, panes: ws.panes.map((p) => ({ ...p, tabs: p.tabs.map((t) => fn(t, p)) })) })
   }
 
+  /** `persist: false` is for cursor and scroll, which nothing renders: the tab is patched in place, so the
+   *  workspace keeps its identity and no pane re-renders on every keystroke or scroll step. */
   updateTab(tabId: string, patch: Partial<Tab>, persist = true) {
     const ws = this.state.ws
-    const next = { ...ws, panes: ws.panes.map((p) => ({ ...p, tabs: p.tabs.map((t) => (t.id === tabId ? { ...t, ...patch } : t)) })) }
-    if (persist) this.setWs(next)
-    else {
-      // cursor/scroll: keep in state without re-rendering subscribers needlessly
-      this.state = { ...this.state, ws: next }
+    if (!persist) {
+      for (const p of ws.panes) for (const t of p.tabs) if (t.id === tabId) Object.assign(t, patch)
       this.persistWorkspace()
+      return
     }
+    this.setWs({ ...ws, panes: ws.panes.map((p) => ({ ...p, tabs: p.tabs.map((t) => (t.id === tabId ? { ...t, ...patch } : t)) })) })
   }
 }

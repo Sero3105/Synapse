@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { merge3, assembleMerge } from '../src/shared/merge'
+import { merge3, assembleMerge, changedSpan } from '../src/shared/merge'
 
 describe('merge3', () => {
   it('merges edits in different places', () => {
@@ -47,5 +47,14 @@ describe('merge3', () => {
     const r = merge3('1\n2\n3\n4\n5', '1\nM\n3\n4\nM', '1\nT\n3\n4\nT')
     expect(r.conflicts).toBe(2)
     expect(assembleMerge(r.parts, ['theirs', 'mine'])).toBe('1\nT\n3\n4\nM')
+  })
+})
+
+describe('changedSpan', () => {
+  it('trims the common prefix and suffix', () => {
+    expect(changedSpan('see [[Old]] here', 'see [[New name]] here')).toEqual({ from: 6, to: 9, insert: 'New name' })
+    expect(changedSpan('abc', 'abc')).toEqual({ from: 3, to: 3, insert: '' })
+    expect(changedSpan('aaa', 'aaaa')).toEqual({ from: 3, to: 3, insert: 'a' })
+    expect(changedSpan('', 'x')).toEqual({ from: 0, to: 0, insert: 'x' })
   })
 })

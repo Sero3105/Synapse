@@ -164,7 +164,7 @@ function Switcher({ close }: { close: () => void }) {
       instructions={t('switcher.help')}
       onEnterEmpty={(q) => {
         if (INVALID_NAME.test(q.split('/').pop()!)) return model.notice(t('switcher.invalid'), true)
-        model.createNote({ path: q.endsWith('.md') ? q : `${q}.md` })
+        model.createNote({ path: isMd(q) ? q : `${q}.md` })
       }}
       items={(q) => {
         const files = model.state.files.filter((f) => f.type === 'file')
