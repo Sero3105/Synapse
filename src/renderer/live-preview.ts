@@ -311,14 +311,22 @@ export function livePreview(notePath: string) {
 
 // ---------- tables ----------
 
+/** Markdown each table grid currently shows. It lives with the DOM, not the widget: CodeMirror swaps
+ *  in a fresh widget after every edit, and the grid must recognise its own text to keep cell focus. */
+const gridText = new WeakMap<HTMLElement, { text: string }>()
+
 class TableWidget extends WidgetType {
-  /** Current Markdown of the table; updated in place as cells are edited so the DOM is kept. */
-  constructor(public text: string) {
+  constructor(readonly text: string) {
     super()
   }
 
   eq(other: TableWidget) {
     return other.text === this.text
+  }
+
+  /** Keep the DOM (and the focused cell) when the new text is what the grid itself just wrote. */
+  updateDOM(dom: HTMLElement) {
+    return gridText.get(dom)?.text === this.text
   }
 
   toDOM(view: EditorView) {
@@ -332,12 +340,14 @@ class TableWidget extends WidgetType {
       const rows = [...grid.rows]
       return { header: read(rows[0]), delimiter, rows: rows.slice(1).map(read) }
     }
+    const shown = { text: this.text }
+    gridText.set(wrap, shown)
     const commit = () => {
       const next = formatTable(readTable())
-      if (next === this.text) return
+      if (next === shown.text) return
       const from = view.posAtDOM(wrap)
-      const old = this.text
-      this.text = next
+      const old = shown.text
+      shown.text = next
       view.dispatch({ changes: { from, to: from + old.length, insert: next } })
     }
     const addRow = (cells: string[], header: boolean) => {
