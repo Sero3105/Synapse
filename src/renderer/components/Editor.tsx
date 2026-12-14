@@ -267,8 +267,7 @@ export function Editor({ tab, paneId }: { tab: Tab; paneId: string }) {
               const tag = e.button === 0 && !e.shiftKey ? (e.target as HTMLElement).closest?.('.cm-lp-tag') : null
               if (tag && !tag.closest('.cm-activeLine')) {
                 e.preventDefault()
-                model.set({ searchQuery: `tag:${tag.textContent}` })
-                model.setLayout({ leftOpen: true, leftTab: 'search' })
+                model.searchTag(tag.textContent ?? '')
                 return true
               }
               // Cmd/Ctrl-click follows any link; a plain click follows links rendered by Live Preview
@@ -346,8 +345,8 @@ export function Editor({ tab, paneId }: { tab: Tab; paneId: string }) {
     model.pendingLine = null
     const n = Math.min(Math.max(1, pl.line + 1), v.state.doc.lines)
     const line = v.state.doc.line(n)
+    v.focus() // first: only a focused editor records its cursor in the tab and the status bar
     v.dispatch({ selection: EditorSelection.range(line.from, line.to), effects: EditorView.scrollIntoView(line.from, { y: 'center' }) })
-    v.focus()
   })
 
   if (!buffer) return <div className="view-loading">{tr('common.loading')}</div>

@@ -102,6 +102,7 @@ export const dirOf = (p: string) => (p.includes('/') ? p.slice(0, p.lastIndexOf(
 /** User-facing error text: known filesystem error codes are translated, anything else keeps its message. */
 export function errorText(e: unknown): string {
   if (e instanceof ApiError) {
+    if (e.code === 'EUSER') return e.message // already user-facing, translated in main
     const key = `error.${e.code}` as Key
     const text = t(key)
     if (text !== key) return text

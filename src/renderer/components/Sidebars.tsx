@@ -179,7 +179,7 @@ function NoteInfo({ path }: { path: string }) {
       {tags.length > 0 && (
         <div className="note-info-tags">
           {tags.map((t) => (
-            <button key={t} className="tag-chip" onClick={() => searchTag(t)}>
+            <button key={t} className="tag-chip" onClick={() => model.searchTag(t)}>
               {t}
             </button>
           ))}
@@ -189,10 +189,6 @@ function NoteInfo({ path }: { path: string }) {
   )
 }
 
-function searchTag(tag: string) {
-  model.set({ searchQuery: `tag:${tag}` })
-  model.setLayout({ leftOpen: true, leftTab: 'search' })
-}
 
 // ---------- file explorer ----------
 
@@ -465,7 +461,11 @@ function SearchPanel() {
           onChange={(e) => model.set({ searchQuery: e.target.value })}
           onKeyDown={(e) => {
             // Enter opens the best hit, ↓ moves into the results
-            if (e.key === 'Enter' && hits[0]) model.open(hits[0].path, e.metaKey ? 'new' : 'tab')
+            if (e.key === 'Enter') {
+              // the list may still show the previous query (debounced): search what is typed now
+              const best = model.index.search(query)[0]
+              if (best) model.open(best.path, e.metaKey ? 'new' : 'tab')
+            }
             else if (e.key === 'ArrowDown') {
               e.preventDefault()
               document.querySelector<HTMLElement>('[data-testid="search-results"] [role="button"]')?.focus()
@@ -479,11 +479,10 @@ function SearchPanel() {
         )}
       </div>
       {!query && <SearchSyntax />}
-      {debounced && (
-        <div className="search-summary" role="status">
-          {hits.length ? tn('search.files', hits.length) + (total ? ', ' + tn('search.matches', total) : '') : t('search.noResults', { q: debounced.trim() })}
-        </div>
-      )}
+      {/* always mounted, so screen readers announce the first count too */}
+      <div className="search-summary" role="status" hidden={!debounced}>
+        {debounced && (hits.length ? tn('search.files', hits.length) + (total ? ', ' + tn('search.matches', total) : '') : t('search.noResults', { q: debounced.trim() }))}
+      </div>
       {debounced && !hits.length && /^[^:]+$/.test(debounced.trim()) && !INVALID_NAME.test(debounced.trim()) && (
         <button className="btn small search-create" onClick={() => model.createNote({ path: `${debounced.trim()}.md` }).catch((err) => model.error(err))}>
           {t('search.createNote', { q: debounced.trim() })}
@@ -545,7 +544,7 @@ function TagsPanel() {
       const isOpen = !!open[k]
       return (
         <Fragment key={k}>
-          <div className="tag-row" style={{ paddingLeft: 8 + depth * 14 }} {...activate(() => searchTag(n.tag))} role={undefined /* holds the toggle button */}>
+          <div className="tag-row" style={{ paddingLeft: 8 + depth * 14 }} {...activate(() => model.searchTag(n.tag), { holdsButton: true })}>
             {n.children.length ? (
               <button
                 className="tag-toggle"
@@ -621,7 +620,7 @@ function BacklinksPanel() {
       {back.map((b) => (
         <div key={b.source} className="search-result">
           <div className="search-result-file" {...activate((e) => model.open(b.source, e.metaKey ? 'new' : 'tab'))}>
-            <span>{noteTitle(b.source)}</span>
+            <span title={b.source}>{noteTitle(b.source)}</span>
             {b.links.length > 1 && <span className="count">{b.links.length}</span>}
           </div>
           {b.links.map((l, i) => (
@@ -635,7 +634,7 @@ function BacklinksPanel() {
       {showUnlinked && !unlinked.length && <div className="pane-empty">{t('backlinks.noUnlinked')}</div>}
       {unlinked.map((u, i) => (
         <div key={i} className="search-result">
-          <div className="search-result-file" {...activate(() => model.open(u.source, 'tab', { line: u.line, mode: 'source' }))} role={undefined /* holds the Link button */}>
+          <div className="search-result-file" {...activate(() => model.open(u.source, 'tab', { line: u.line, mode: 'source' }), { holdsButton: true })}>
             <span>{noteTitle(u.source)}</span>
             <button className="mention-link" onClick={(e) => (e.stopPropagation(), linkMention(path!, u).catch((err) => model.error(err)))}>
               {t('backlinks.link')}

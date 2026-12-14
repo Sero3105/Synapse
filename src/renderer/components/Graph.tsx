@@ -178,8 +178,12 @@ export function GraphView() {
       }
       // with Reduce Motion the layout settles before it is drawn: the nodes appear in place
       if (state.alpha > 0.002) {
-        if (reduceMotion.matches) for (let i = 0; i < 600 && state.alpha > 0.002; i++) step()
-        else step()
+        if (reduceMotion.matches) {
+          // settle within a frame budget, so dragging a node on a large vault stays responsive
+          const until = performance.now() + 8
+          do step()
+          while (state.alpha > 0.002 && performance.now() < until)
+        } else step()
       }
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
       ctx.clearRect(0, 0, w, h)

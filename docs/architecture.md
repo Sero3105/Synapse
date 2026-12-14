@@ -22,11 +22,12 @@ main process (Node)                         renderer (sandboxed, no Node)
 ├─ session.ts   open/create vault, moved-   │                Sidebars, Graph, Modals, Settings
 │               vault detection, snapshot   ├─ code.ts       fence highlighting (both views), Mermaid
 ├─ vault.ts     path-confined fs access     └─ App.tsx       shell, theme application, status bar
-├─ history.ts   note versions in app data   ├─ live-preview.ts  Live Preview decorations, table grid, math blocks
+├─ history.ts   note versions in app data   ├─ live-preview.ts  Live Preview: decorations, tags, table grid, properties, math
 ├─ export.ts    HTML/PDF export, static site├─ math.ts      KaTeX
 ├─ fonts.ts     user font import            shared/
 ├─ integration.ts synapse:// links, capture,├─ settings.ts  schema, defaults, validation, migrations, precedence
 │               menu-bar menu               ├─ markdown.ts  link/tag/heading parsing, link resolution, index, search, rename rewriting
+│                                           ├─ properties.ts frontmatter as key/value properties (display only)
 ├─ migrate.ts   Obsidian vault import       ├─ table.ts     GFM table <-> cell grid
 └─ updater.ts   signed in-app updates       ├─ merge.ts     three-way merge, changed span
 preload.ts      contextBridge: invoke(channel) └─ templates.ts daily note paths, template placeholders
@@ -48,7 +49,7 @@ preload.ts      contextBridge: invoke(channel) └─ templates.ts daily note pa
 1. On launch, main loads `AppStore` and reopens `lastOpen` **only if the folder exists**. It then creates the window.
    Main keeps one context per window (`BrowserWindow`, open vault, watcher), keyed by `webContents` id. Every IPC call acts on its sender's vault, `fs:changed` goes only to that window, and `synapse-file://<vault id>/…` URLs name the vault an image comes from. A vault already open in one window is not opened in a second (`EWINDOW`); that window is brought forward. Window bounds are saved per vault in `window.json`, and `placeWindow` (`src/main/store.ts`) keeps a new window on a connected display and off another window's exact spot.
 2. The renderer fetches the `state` snapshot. When a vault is open it calls `fs:list` and `fs:readAll` to build the in-memory `NoteIndex` (links, tags, headings), then restores `workspace.json`.
-3. Edits update a per-path buffer and the index at once. Autosave runs after 800 ms with `expectedMtime`. If the file changed on disk and differs, main returns `ECONFLICT` and the renderer shows a conflict banner instead of overwriting.
+3. Edits update a per-path buffer at once and the index once typing pauses (250 ms). Autosave runs after 800 ms with `expectedMtime`. If the file changed on disk and differs, main returns `ECONFLICT` and the renderer shows a conflict banner instead of overwriting.
 4. A recursive `fs.watch` sends `fs:changed`. Clean buffers reload, dirty buffers get a conflict, and the index updates.
 5. On window close, main asks the renderer to flush dirty buffers and the workspace. If saving fails, the user must confirm before quitting.
 

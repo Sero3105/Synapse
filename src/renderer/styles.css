@@ -152,7 +152,7 @@ kbd {
 ::-webkit-scrollbar { width: 10px; height: 10px; background: transparent; }
 /* like macOS overlay scrollbars: the thumb shows while the pointer is over the scrolling area */
 ::-webkit-scrollbar-thumb { background-color: transparent; border-radius: 10px; border: 3px solid transparent; background-clip: content-box; min-height: 32px; }
-:hover::-webkit-scrollbar-thumb { background-color: var(--scrollbar); }
+:hover::-webkit-scrollbar-thumb, :focus-within::-webkit-scrollbar-thumb { background-color: var(--scrollbar); }
 ::-webkit-scrollbar-corner { background: transparent; }
 svg.lucide { stroke-width: 1.75px; flex: none; }
 mark, .search-match { background: var(--highlight); color: var(--ink); border-radius: 2px; } /* ink: secondary text on the highlight fails contrast */
@@ -626,7 +626,8 @@ body.theme-light .cm-kw { color: #8e3fa8; } body.theme-light .cm-str { color: #2
 .markdown-reading a, .cm-lp-table a { color: var(--signal); cursor: pointer; text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 3px; text-decoration-color: color-mix(in oklab, var(--signal) 45%, transparent); transition: text-decoration-color var(--dur-fast) var(--ease); }
 .markdown-reading a:hover, .cm-lp-table a:hover { text-decoration-color: var(--signal); }
 .markdown-reading a.is-unresolved, .cm-lp-table a.is-unresolved { color: var(--ink-2); text-decoration-style: dashed; }
-.markdown-reading a.tag, .cm-lp-table a.tag { text-decoration: none; font-family: var(--font-ui); font-size: 0.82em; padding: 2px 8px; border-radius: var(--r-pill); background: var(--raise-1); }
+/* tags are connections: the same signal pill in the reading view, table cells and Live Preview */
+.markdown-reading a.tag, .cm-lp-table a.tag, .cm-lp-tag { color: var(--signal); text-decoration: none; font-family: var(--font-ui); font-size: 0.82em; padding: 2px 8px; border-radius: var(--r-pill); background: color-mix(in oklab, var(--signal) 12%, transparent); }
 .markdown-reading code, .cm-lp-table code { font-family: var(--font-mono); font-size: 0.86em; background: var(--code-ground); padding: 0.12em 0.36em; border-radius: 5px; } /* taste-skill-ignore: literal code only */
 .markdown-reading pre { background: var(--code-ground); padding: var(--s-4) var(--s-5); border-radius: var(--r-panel); overflow-x: auto; margin: 0 0 1.2em; line-height: 1.55; }
 .markdown-reading pre code { background: none; padding: 0; font-size: 0.84em; }
@@ -700,7 +701,7 @@ body.theme-light .markdown-reading .hljs-title, body.theme-light .markdown-readi
 /* quick actions: quiet rows, icon + label + shortcut */
 .quick-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 2px var(--s-2); margin-bottom: var(--s-5); }
 .quick-card {
-  display: flex; align-items: center; gap: var(--s-3); min-height: 34px; padding: 0 var(--s-3);
+  display: flex; align-items: center; gap: var(--s-3); min-height: 32px; padding: 0 var(--s-3);
   border: 0; border-radius: var(--r-ctl); background: transparent;
   color: var(--ink); text-align: left; cursor: pointer;
   transition: background var(--dur-fast) var(--ease);
@@ -964,7 +965,7 @@ body.theme-light .markdown-reading .hljs-title, body.theme-light .markdown-readi
 }
 .notice-text { flex: 1; min-width: 0; }
 .notice-close { flex: none; width: 20px; height: 20px; margin: -1px -6px 0 0; color: var(--ink-3); }
-.update-notice { display: block; width: 340px; padding: 14px 16px; cursor: default; }
+.update-notice { display: block; width: 340px; padding: var(--s-4) var(--s-4); cursor: default; }
 .update-title { font-weight: 600; font-size: var(--ui-md); }
 .update-desc { margin-top: 4px; color: var(--ink-2); }
 .update-actions { display: flex; justify-content: flex-end; gap: var(--s-2); margin-top: var(--s-3); }
@@ -1004,7 +1005,7 @@ body.theme-light .markdown-reading .hljs-title, body.theme-light .markdown-readi
 .cm-host .cm-line.cm-lp-codeblock { background: var(--code-ground); font-family: var(--font-mono); font-size: 0.86em; padding: 0 var(--s-4); } /* taste-skill-ignore: literal code only */
 .cm-host .cm-line.cm-lp-codeblock.is-first { border-radius: var(--r-panel) var(--r-panel) 0 0; padding-top: 6px; }
 .cm-host .cm-line.cm-lp-codeblock.is-last { border-radius: 0 0 var(--r-panel) var(--r-panel); padding-bottom: 6px; }
-.cm-lp-table { position: relative; margin: 6px 0 10px; font-family: var(--font-ui); font-size: 0.86em; font-variant-numeric: tabular-nums; }
+.cm-lp-table { position: relative; margin: var(--s-2) 0 var(--s-3); font-family: var(--font-ui); font-size: 0.86em; font-variant-numeric: tabular-nums; }
 .cm-lp-table table { border-collapse: collapse; }
 .cm-lp-table th, .cm-lp-table td { min-width: 64px; padding: 6px 14px; text-align: left; outline: none; cursor: text; user-select: text; }
 .cm-lp-table th { color: var(--ink-2); font-weight: 600; background: var(--ground-sunk); }
@@ -1108,14 +1109,16 @@ body.theme-light .markdown-reading .hljs-title, body.theme-light .markdown-readi
 .cm-lp-props .properties { margin: 0; }
 .cm-lp-props:hover .prop { background: var(--raise-1); }
 .cm-lp-props:hover .prop-chip { background: var(--raise-2); }
-.cm-lp-tag { color: var(--signal); background: color-mix(in oklab, var(--signal) 12%, transparent); border-radius: var(--r-pill); padding: 1px 6px; font-family: var(--font-ui); font-size: 0.82em; cursor: pointer; }
+.cm-lp-tag { cursor: pointer; }
+/* on the line being typed only the colour shows: a pill appearing mid-word would shift the text */
+.cm-activeLine .cm-lp-tag { padding: 0; background: none; font: inherit; }
 .cm-activeLine .cm-lp-tag { cursor: text; }
 
 /* pressed rows answer on mouse-down, without a fade */
 .nav-row:active, .tree-item-self:active, .recent-row:active, .search-result-file:active, .settings-nav-item:active { background: var(--raise-2); transition-duration: 0ms; }
 
 /* menus and the palette open many times a day: they appear at once (better-motion: frequent actions don't animate) */
-.menu, .modal.prompt { animation: none; }
+.menu, .modal.prompt, .modal-backdrop:has(> .modal.prompt) { animation: none; }
 /* a theme switch repaints at once instead of smearing every colour transition */
 body.is-theming *, body.is-theming *::before, body.is-theming *::after { transition: none !important; }
 .search-create { margin: 0 var(--s-4) var(--s-3); max-width: calc(100% - var(--s-7)); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

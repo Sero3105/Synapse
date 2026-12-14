@@ -100,3 +100,35 @@ test('an empty wiki link does not switch Live Preview off', async () => {
   await expect(win.locator('.cm-lp-link', { hasText: 'Other' })).toBeVisible()
   await app.close()
 })
+
+test('a click inside rendered cell text puts the caret on that character; typing at the start keeps the frontmatter', async () => {
+  env = makeEnv({ 'Sim.md': NOTE.replace('| 2 | JS: diario |', '| 2 | **JS**: diario |') })
+  const { app, win } = await launch(env)
+  await win.locator('.tree-item-self', { hasText: 'Sim' }).click()
+  // first open: the caret is at 0 with the properties block after it; typing goes below the block, never before ---
+  await expect(win.locator('.cm-lp-props')).toBeVisible()
+  await win.locator('.cm-content').focus()
+  await win.keyboard.type('X')
+  await expect.poll(() => fs.readFileSync(path.join(env.vault, 'Sim.md'), 'utf8'), { timeout: 5000 }).toMatch(/^---\ntipo: esame\ntags: \[es1, es2\]\n---\nX\n/)
+  // click between "dia" and "rio" in the rendered cell "JS: diario" (bold markers hidden)
+  const cell = win.locator('.cm-lp-table td', { hasText: 'JS: diario' })
+  const at = await cell.evaluate((td) => {
+    const walker = document.createTreeWalker(td, NodeFilter.SHOW_TEXT)
+    let n: Node | null
+    while ((n = walker.nextNode())) {
+      const i = n.textContent!.indexOf('rio')
+      if (i < 0) continue
+      const r = document.createRange()
+      r.setStart(n, i)
+      r.setEnd(n, i + 1)
+      const b = r.getBoundingClientRect()
+      return { x: b.left + 1, y: b.top + b.height / 2 }
+    }
+    return null
+  })
+  await win.mouse.click(at!.x, at!.y)
+  await expect(win.locator('.cm-lp-table td:focus')).toHaveText('**JS**: diario')
+  await win.keyboard.type('_')
+  await expect(win.locator('.cm-lp-table td:focus')).toHaveText('**JS**: dia_rio')
+  await app.close()
+})

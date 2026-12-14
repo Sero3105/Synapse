@@ -50,11 +50,15 @@ export abstract class BufferModel extends ModelBase {
   private pendingIndex = new Map<string, string>()
   private bumpIndex() {
     clearTimeout(this.indexTimer)
-    this.indexTimer = window.setTimeout(() => {
-      for (const [p, c] of this.pendingIndex) if (this.state.buffers[p]?.content === c) this.index.upsert(p, c)
-      this.pendingIndex.clear()
-      this.set({ indexVersion: this.state.indexVersion + 1 })
-    }, 250)
+    this.indexTimer = window.setTimeout(() => this.flushIndex(), 250)
+  }
+  /** Apply edits still waiting for the typing pause; run before anything that reads or moves index entries. */
+  flushIndex() {
+    clearTimeout(this.indexTimer)
+    if (!this.pendingIndex.size) return
+    for (const [p, c] of this.pendingIndex) if (this.state.buffers[p]?.content === c) this.index.upsert(p, c)
+    this.pendingIndex.clear()
+    this.set({ indexVersion: this.state.indexVersion + 1 })
   }
 
   isDirty(path: string) {

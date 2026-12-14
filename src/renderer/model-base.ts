@@ -52,6 +52,12 @@ export abstract class ModelBase {
     return this.state.snap!.global.layout
   }
 
+  /** Show the notes with `tag` ("#name") in the search panel. */
+  searchTag(tag: string) {
+    this.set({ searchQuery: `tag:${tag}` })
+    this.setLayout({ leftOpen: true, leftTab: 'search' })
+  }
+
   // ---------- notices / dialogs ----------
   notice(text: string, error = false) {
     const id = newId() as unknown as number

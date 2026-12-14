@@ -16,16 +16,24 @@ const LRM = '\u200E'
 
 export function Modals() {
   const modal = useModel((s) => s.modal)
-  // a closed dialog gives focus back to what had it, unless its action already focused something else
+  // a closed dialog gives focus back to what had it before (recorded on every focus outside dialogs, since a
+  // dialog's autofocus runs before any effect could look), unless its action already focused something else
   const returnTo = useRef<HTMLElement | null>(null)
   useEffect(() => {
-    if (modal) {
-      returnTo.current ??= document.activeElement instanceof HTMLElement ? document.activeElement : null
-      return
+    const onFocus = (e: FocusEvent) => {
+      const el = e.target
+      if (el instanceof HTMLElement && !el.closest('.modal-backdrop')) returnTo.current = el
     }
+    document.addEventListener('focusin', onFocus)
+    return () => document.removeEventListener('focusin', onFocus)
+  }, [])
+  const wasOpen = useRef(false)
+  useEffect(() => {
+    if (modal) return void (wasOpen.current = true)
+    if (!wasOpen.current) return
+    wasOpen.current = false
     const el = returnTo.current
-    returnTo.current = null
-    if (el) requestAnimationFrame(() => el.isConnected && (document.activeElement === document.body || !document.activeElement) && el.focus())
+    requestAnimationFrame(() => el?.isConnected && (document.activeElement === document.body || !document.activeElement) && el.focus())
   }, [!!modal])
   const close = () => {
     const m = model.state.modal

@@ -43,8 +43,9 @@ test('quick capture appends to today’s daily note, or to Inbox.md as set in Se
   await cap.getByRole('textbox').click()
   await cap.keyboard.type('An idea from another app')
   await cap.keyboard.press('Enter')
-  await expect.poll(() => fs.existsSync(path.join(env.vault, today()))).toBe(true)
-  expect(fs.readFileSync(path.join(env.vault, today()), 'utf8')).toBe('An idea from another app\n')
+  // poll the content, not existence: the file exists (empty) a moment before its text is written
+  const read = (f: string) => (fs.existsSync(path.join(env.vault, f)) ? fs.readFileSync(path.join(env.vault, f), 'utf8') : null)
+  await expect.poll(() => read(today())).toBe('An idea from another app\n')
   await expect(cap.getByRole('textbox')).toHaveValue('')
   // the vault window sees the new note
   await expect(win.getByTestId('file-explorer')).toContainText(today().slice(0, -3))
@@ -66,8 +67,7 @@ test('quick capture appends to today’s daily note, or to Inbox.md as set in Se
   await cap.keyboard.press('Shift+Enter')
   await cap.keyboard.type('in the inbox')
   await cap.keyboard.press('Enter')
-  await expect.poll(() => fs.existsSync(path.join(env.vault, 'Inbox.md'))).toBe(true)
-  expect(fs.readFileSync(path.join(env.vault, 'Inbox.md'), 'utf8')).toBe('Two lines\nin the inbox\n')
+  await expect.poll(() => read('Inbox.md')).toBe('Two lines\nin the inbox\n')
   expect(fs.readFileSync(path.join(env.vault, today()), 'utf8')).toBe('An idea from another app\n')
 
   await expect(cap.getByRole('textbox')).toHaveValue('')

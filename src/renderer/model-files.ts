@@ -97,6 +97,7 @@ export abstract class FileModel extends WorkspaceModel {
       return false
     }
     if (from === to) return true
+    this.flushIndex() // the index moves with the file: it must hold the latest text first
     const isFolder = this.state.files.some((f) => f.path === from && f.type === 'folder')
     const moves = new Map<string, string>()
     for (const f of this.state.files) {

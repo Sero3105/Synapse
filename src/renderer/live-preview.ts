@@ -282,6 +282,7 @@ function buildDecorations(view: EditorView, notePath: string): DecorationSet {
       // #tags look like tags on every line (nothing is hidden, so the cursor line keeps them too)
       if (line.text.includes('#') && !inMath(line.from)) {
         for (const m of line.text.matchAll(TAG)) {
+          if (m[1] === '(' && line.text[m.index! - 1] === ']') continue // [text](#anchor) is a link, not a tag
           const start = line.from + m.index! + m[1].length
           if (!inCode(start)) decos.push(tagMark.range(start, start + m[2].length))
         }
@@ -336,8 +337,32 @@ export function livePreview(notePath: string) {
  *  in a fresh widget after every edit, and the grid must recognise its own text to keep cell focus. */
 const gridText = new WeakMap<HTMLElement, { text: string }>()
 
+/** Character offset inside `el`'s text at a point on screen, or null. */
+function textOffsetAt(el: HTMLElement, x: number, y: number): number | null {
+  const r = document.caretRangeFromPoint?.(x, y)
+  if (!r || !el.contains(r.startContainer)) return null
+  const before = document.createRange()
+  before.setStart(el, 0)
+  before.setEnd(r.startContainer, r.startOffset)
+  return before.toString().length
+}
+
+/** The offset in Markdown `raw` of the character at `shownAt` in its rendered text `shown`: walk both, letting the
+ *  raw text skip what rendering hides (brackets, link targets, emphasis marks). */
+export function rawOffset(raw: string, shown: string, shownAt: number): number {
+  let j = 0
+  for (let i = 0; i < shownAt && i < shown.length; i++) {
+    const k = raw.indexOf(shown[i], j)
+    if (k < 0) return raw.length
+    j = k + 1
+  }
+  // past what is shown at the click: step over hidden markup that closes here ("]]", "**")
+  while (j < raw.length && shownAt >= shown.length && /[\]*_`~=]/.test(raw[j])) j++
+  return j
+}
+
 /** Path of the note in this editor, so table cells can resolve and follow their links. */
-export const notePath = Facet.define<string, string>({ combine: (v) => v[0] ?? '' })
+export const editorNotePath = Facet.define<string, string>({ combine: (v) => v[0] ?? '' })
 
 class TableWidget extends WidgetType {
   constructor(readonly text: string) {
@@ -359,7 +384,7 @@ class TableWidget extends WidgetType {
     const wrap = document.createElement('div')
     wrap.className = 'cm-lp-table'
     const grid = document.createElement('table')
-    const source = view.state.facet(notePath)
+    const source = view.state.facet(editorNotePath)
     const raw = (td: HTMLElement) => td.dataset.raw ?? ''
     const readTable = (): Table => {
       const read = (tr: HTMLTableRowElement) => [...tr.cells].map(raw)
@@ -373,11 +398,15 @@ class TableWidget extends WidgetType {
       else td.textContent = raw(td)
       td.classList.toggle('is-rendered', /<[a-z]/.test(html))
     }
+    // where a click landed in the rendered text, so the raw text gets its caret at the same character
+    let clickedAt: number | null = null
     const edit = (td: HTMLElement) => {
       if (!td.classList.contains('is-rendered')) return
+      const at = clickedAt === null ? raw(td).length : rawOffset(raw(td), td.textContent ?? '', clickedAt)
+      clickedAt = null
       td.textContent = raw(td)
       td.classList.remove('is-rendered')
-      getSelection()?.setPosition(td.firstChild ?? td, raw(td).length)
+      getSelection()?.setPosition(td.firstChild ?? td, at)
     }
     const shown = { text: this.text }
     gridText.set(wrap, shown)
@@ -402,8 +431,16 @@ class TableWidget extends WidgetType {
         show(td)
         td.addEventListener('mousedown', (e) => {
           // a plain click on a rendered link follows it, like links elsewhere in Live Preview
+          if (e.button !== 0 || document.activeElement === td) return
           const a = (e.target as HTMLElement).closest('a')
-          if (!a || e.button !== 0 || document.activeElement === td) return
+          if (!a) {
+            // focus by hand: the browser would place the caret by hit-testing the raw text that replaces the rendered one
+            if (!td.classList.contains('is-rendered')) return
+            e.preventDefault()
+            clickedAt = textOffsetAt(td, e.clientX, e.clientY)
+            td.focus()
+            return
+          }
           e.preventDefault()
           followAnchor(a, source, e.metaKey || e.ctrlKey)
         })
@@ -415,7 +452,8 @@ class TableWidget extends WidgetType {
           activeCol = td.cellIndex
           edit(td)
         })
-        td.addEventListener('blur', () => show(td))
+        // switching to another app keeps the cell as it is being edited, so coming back changes nothing
+        td.addEventListener('blur', () => document.hasFocus() && show(td))
         td.addEventListener('keydown', (e) => {
           if (e.key === 'Enter') {
             e.preventDefault()
@@ -538,6 +576,7 @@ class PropertiesWidget extends WidgetType {
     wrap.innerHTML = propertiesHtml(this.props)
     // a click opens the YAML for editing, on the first property line
     wrap.addEventListener('mousedown', (e) => {
+      if (e.button !== 0) return
       e.preventDefault()
       const from = view.posAtDOM(wrap)
       view.dispatch({ selection: { anchor: view.state.doc.lineAt(from).to + 1 } })
@@ -564,14 +603,36 @@ function propertyDecorations(state: EditorState): DecorationSet {
 }
 
 /** Frontmatter shown as properties while the cursor is outside it. */
-export const liveProperties = StateField.define<DecorationSet>({
-  create: propertyDecorations,
-  update(value, tr) {
-    if (tr.docChanged || tr.selection || syntaxTree(tr.state) !== syntaxTree(tr.startState)) return propertyDecorations(tr.state)
-    return value
-  },
-  provide: (f) => EditorView.decorations.from(f),
-})
+export const liveProperties = [
+  StateField.define<DecorationSet>({
+    create: propertyDecorations,
+    update(value, tr) {
+      if (tr.docChanged || tr.selection || syntaxTree(tr.state) !== syntaxTree(tr.startState)) return propertyDecorations(tr.state)
+      return value
+    },
+    provide: (f) => EditorView.decorations.from(f),
+  }),
+  // with the caret at 0 the properties block sits right after it: typed text goes below the block, so it never
+  // lands in front of the opening --- and turns the frontmatter into body text
+  EditorState.transactionFilter.of((tr) => {
+    const sel = tr.startState.selection.main
+    if (!tr.docChanged || !sel.empty || sel.head !== 0 || !tr.isUserEvent('input')) return tr
+    const node = syntaxTree(tr.startState).topNode.firstChild
+    if (node?.name !== 'Frontmatter') return tr
+    let insert = ''
+    let simple = true
+    tr.changes.iterChanges((fromA, toA, _fb, _tb, text) => {
+      if (fromA !== 0 || toA !== 0) simple = false
+      insert += text.toString()
+    })
+    if (!simple) return tr
+    const doc = tr.startState.doc
+    const end = doc.lineAt(node.to).to // end of the closing --- line
+    const lead = end === doc.length ? '\n' : '' // nothing after the frontmatter yet: start a line
+    const at = end === doc.length ? end : end + 1
+    return { changes: { from: at, insert: lead + insert }, selection: { anchor: at + lead.length + insert.length }, userEvent: 'input', scrollIntoView: true }
+  }),
+]
 
 // ---------- math blocks ----------
 
@@ -594,4 +655,4 @@ export const liveMath = StateField.define<DecorationSet>({
 })
 
 /** Everything Live Preview adds to the editor of the note at `path`. */
-export const livePreviewExtensions = (path: string) => [livePreview(path), liveTables, liveMath, liveProperties, notePath.of(path)]
+export const livePreviewExtensions = (path: string) => [livePreview(path), liveTables, liveMath, liveProperties, editorNotePath.of(path)]

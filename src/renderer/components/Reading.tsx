@@ -206,10 +206,7 @@ export const renderInlineMarkdown = (text: string, source: string) => md.renderI
 export function followAnchor(a: HTMLAnchorElement, source: string, newTab: boolean) {
   if (a.dataset.external) api.openExternal(a.dataset.external).catch((err) => model.error(err))
   else if (a.dataset.href !== undefined) model.followLink(a.dataset.href, source, newTab)
-  else if (a.dataset.tag) {
-    model.set({ searchQuery: `tag:${a.dataset.tag}` })
-    model.setLayout({ leftOpen: true, leftTab: 'search' })
-  }
+  else if (a.dataset.tag) model.searchTag(a.dataset.tag)
 }
 
 export function Reading({ path, tabId }: { path: string; tabId: string }) {

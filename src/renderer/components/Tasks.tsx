@@ -80,20 +80,23 @@ export function TasksPanel() {
         {groups.map((g) => (
           <div key={g.path} className="search-result">
             <div className="search-result-file" {...activate((e) => model.open(g.path, e.metaKey ? 'new' : 'tab'))}>
-              <span>{noteTitle(g.path)}</span>
+              <span title={g.path}>{noteTitle(g.path)}</span>
               <span className="count">{g.tasks.length}</span>
             </div>
-            {g.tasks.map((task) => (
+            {g.tasks.map((task) => {
+              const parts = snippetParts(task.text, '')
+              return (
               <div
                 key={task.line}
                 className={`search-result-match task-row${task.done ? ' is-done' : ''}`}
                 style={{ '--depth': Math.min(4, Math.floor(task.indent / 2)) } as React.CSSProperties}
-                {...activate((e) => model.open(g.path, e.metaKey ? 'new' : 'tab', { line: task.line, mode: 'source' }))}
+                {...activate((e) => model.open(g.path, e.metaKey ? 'new' : 'tab', { line: task.line, mode: 'source' }), { holdsButton: true })}
               >
-                <input type="checkbox" className="task-checkbox" checked={task.done} aria-label={snippetParts(task.text, '').map((p) => p.text).join('')} onClick={(e) => e.stopPropagation()} onChange={() => toggle(g.path, task).catch((e) => model.error(e))} />
-                <span className="task-text">{snippetParts(task.text, '').map((p, i) => (p.link ? <span key={i} className="snippet-link">{p.text}</span> : p.text))}</span>
+                <input type="checkbox" className="task-checkbox" checked={task.done} aria-label={parts.map((p) => p.text).join('')} onClick={(e) => e.stopPropagation()} onChange={() => toggle(g.path, task).catch((e) => model.error(e))} />
+                <span className="task-text">{parts.map((p, i) => (p.link ? <span key={i} className="snippet-link">{p.text}</span> : p.text))}</span>
               </div>
-            ))}
+              )
+            })}
           </div>
         ))}
       </div>

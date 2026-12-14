@@ -10,6 +10,9 @@ import { Select } from './Select'
 
 const TABS = ['general', 'editor', 'files', 'appearance', 'hotkeys', 'plugins', 'vault'] as const
 
+/** Plain Tab leaves a hotkey field (blur cancels recording) instead of becoming the hotkey. */
+const isPlainTab = (e: React.KeyboardEvent) => e.key === 'Tab' && !e.metaKey && !e.ctrlKey && !e.altKey
+
 export function SettingsModal({ close, initialTab }: { close: () => void; initialTab?: string }) {
   const [tab, setTabState] = useState(initialTab ?? 'editor')
   // remember the section in the modal state so a language switch (which remounts) stays on it
@@ -199,7 +202,7 @@ function CaptureHotkey() {
         onBlur={() => setRecording(false)}
         onKeyDown={(e) => {
           // plain Tab leaves the field (blur cancels recording) instead of becoming the hotkey
-          if (e.key === 'Tab' && !e.metaKey && !e.ctrlKey && !e.altKey) return
+          if (isPlainTab(e)) return
           e.preventDefault()
           e.stopPropagation()
           if (e.key === 'Escape') return setRecording(false)
@@ -479,7 +482,7 @@ function HotkeysTab() {
                   ref={(el) => el?.focus()}
                   onBlur={() => setCapture(null)}
                   onKeyDown={(e) => {
-                    if (e.key === 'Tab' && !e.metaKey && !e.ctrlKey && !e.altKey) return
+                    if (isPlainTab(e)) return
                     e.preventDefault()
                     e.stopPropagation()
                     if (e.key === 'Escape') return setCapture(null)

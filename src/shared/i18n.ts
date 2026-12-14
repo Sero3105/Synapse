@@ -165,7 +165,7 @@ const en = {
   'empty.recent': 'Recent',
 
   // graph
-  'graph.label': 'Graph of linked notes. Arrows pan, + and − zoom, 0 recentres. Use Jump to note (⌘O) to open one.',
+  'graph.label': 'Graph of linked notes. Arrows pan, + and − zoom, 0 recentres. Use Jump to note to open one.',
   'graph.restart': 'Restart layout',
   'graph.settings': 'Graph settings',
   'graph.thisVault': 'this vault',
@@ -725,7 +725,7 @@ const it: Record<Key, string> = {
   'empty.closeVault': 'Chiudi il vault e scegline un altro',
   'empty.recent': 'Recenti',
 
-  'graph.label': 'Grafo delle note collegate. Frecce per spostare, + e − per lo zoom, 0 per ricentrare. Usa Vai alla nota (⌘O) per aprirne una.',
+  'graph.label': 'Grafo delle note collegate. Frecce per spostare, + e − per lo zoom, 0 per ricentrare. Usa Vai alla nota per aprirne una.',
   'graph.restart': 'Riavvia disposizione',
   'graph.settings': 'Impostazioni del grafo',
   'graph.thisVault': 'questo vault',

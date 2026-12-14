@@ -4,9 +4,10 @@ import type React from 'react'
 
 type OpenEvent = React.MouseEvent<HTMLElement> | React.KeyboardEvent<HTMLElement>
 
-export function activate(open: (e: OpenEvent) => void) {
+/** `holdsButton`: the row contains its own button, so it takes no button role (no nested controls). */
+export function activate(open: (e: OpenEvent) => void, { holdsButton = false } = {}) {
   return {
-    role: 'button' as const,
+    role: holdsButton ? undefined : ('button' as const),
     tabIndex: 0,
     onClick: open,
     onKeyDown: (e: React.KeyboardEvent<HTMLElement>) => {
