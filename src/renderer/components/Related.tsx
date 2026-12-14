@@ -1,5 +1,6 @@
 // Related notes for the active note, shown in the Backlinks panel. Computed only while expanded.
 import { useMemo, useState } from 'react'
+import { activate } from './activate'
 import { ChevronRight, X } from 'lucide-react'
 import { model, useModel } from '../model'
 import { noteTitle, shortestLinkText } from '../../shared/markdown'
@@ -49,7 +50,7 @@ export function RelatedNotes({ path }: { path: string }) {
             ])
           }
         >
-          <div className="search-result-file" onClick={(e) => model.open(r.path, e.metaKey ? 'new' : 'tab')}>
+          <div className="search-result-file" {...activate((e) => model.open(r.path, e.metaKey ? 'new' : 'tab'))}>
             <span>{noteTitle(r.path)}</span>
             <button className="icon-btn related-dismiss" aria-label={t('related.dismiss')} title={t('related.dismiss')} onClick={(e) => (e.stopPropagation(), model.dismissRelated(path, r.path))}>
               <X size={13} />

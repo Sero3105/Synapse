@@ -7,6 +7,7 @@ import { t } from '../../shared/i18n'
 import { mathPlugin } from '../math'
 import { obsidianPlugin } from '../obsidian'
 import footnote from 'markdown-it-footnote'
+import { parseProperties, isTagKey, type Property } from '../../shared/properties'
 import { highlightCode, isMermaidFence, renderMermaid } from '../code'
 
 interface Env extends MdEnv { source: string; depth: number; line0?: number }
@@ -147,6 +148,7 @@ md.renderer.rules.link_open = (tokens, idx, opts, rawEnv, self) => {
   if (isExternal(href)) {
     tok.attrSet('class', 'external-link')
     tok.attrSet('data-external', href)
+    tok.attrSet('title', href) // the real address, which the link text may not show
   } else {
     let decoded = href
     try {
@@ -180,11 +182,21 @@ export function renderMarkdown(text: string, source: string) {
   let line0 = 0
   const m = /^---\r?\n([\s\S]*?)\r?\n---\s*(\r?\n|$)/.exec(text)
   if (m) {
-    fm = `<pre class="frontmatter">${esc(m[1])}</pre>`
+    const props = parseProperties(m[1])
+    fm = props ? propertiesHtml(props) : `<pre class="frontmatter">${esc(m[1])}</pre>`
     text = text.slice(m[0].length)
     line0 = m[0].split('\n').length - 1
   }
   return fm + md.render(text, { source, depth: 0, line0 } satisfies Env)
+}
+
+/** Note properties as a key/value list; list values and tags become chips. Shared by both views. */
+export function propertiesHtml(props: Property[]) {
+  const value = (p: Property) =>
+    p.list
+      ? p.values.map((v) => `<span class="prop-chip">${esc(isTagKey(p.key) ? '#' + v.replace(/^#/, '') : v)}</span>`).join('') || '<span class="prop-empty">—</span>'
+      : esc(p.values[0] ?? '')
+  return `<dl class="properties">${props.map((p) => `<div class="prop"><dt>${esc(p.key)}</dt><dd>${value(p)}</dd></div>`).join('')}</dl>`
 }
 
 /** Inline Markdown (links, tags, emphasis, code) as safe HTML, e.g. for table cells in Live Preview. */

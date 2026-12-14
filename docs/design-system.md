@@ -28,7 +28,7 @@ All tokens live at the top of `src/renderer/styles.css`. Components reference to
 | `--raise-2` | #262731 | #e7e5e0 | selection, active rows, pressed |
 | `--float` | #202129 | #ffffff | menus, dialogs, overlays |
 | `--line` | white 7% | ink 8% | hairlines on floating layers and separators |
-| `--ink` / `--ink-2` / `--ink-3` | #ebebf0 / #a6a7b4 / #7f818e | #1b1b21 / #55565f / #666771 | text, secondary text, hints |
+| `--ink` / `--ink-2` / `--ink-3` | #ebebf0 / #a6a7b4 / #8e909d | #1b1b21 / #55565f / #62636d | text, secondary text, hints |
 | `--signal` | accent, slightly lifted | accent mixed 66% with black | links, caret, focus, connections |
 | `--cta` | accent mixed 76% with black | same | filled buttons, switches (white text) |
 | `--danger` | #f2706b | #c93c37 | conflicts, missing vaults, destructive actions |
@@ -64,12 +64,12 @@ The default accent is `#8b7cff`. Installations that still had the previous defau
 - Rows are 28px; the title bar zone is 44px; the status bar is 26px.
 - Motion: 110 / 180 / 260ms with `cubic-bezier(0.2, 0.8, 0.2, 1)`. Used for:
   - docks sliding open and closed;
-  - floating layers rising in;
+  - dialogs, notices and popovers rising in (menus and the command palette appear at once: they open many times a day);
   - views and vault switches fading in;
   - chevron rotation;
   - hover and pressed states.
 
-  Nothing moves while typing. `prefers-reduced-motion` sets all durations to zero.
+  Nothing moves while typing; arrow-key selection in lists follows the key without a fade. `prefers-reduced-motion` sets all durations to zero, and the graph settles before it is drawn.
 
 ## Components
 

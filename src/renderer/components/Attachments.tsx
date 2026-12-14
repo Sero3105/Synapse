@@ -1,5 +1,6 @@
 // Attachment report modal: missing and possibly unused attachments. Report only, nothing is deleted.
 import { useMemo } from 'react'
+import { activate } from './activate'
 import { model, useModel } from '../model'
 import { api } from '../api'
 import { attachmentReport } from '../../shared/attachments'
@@ -40,10 +41,10 @@ export function AttachmentsReport({ close }: { close: () => void }) {
         {!report.missing.length && <div className="pane-empty">{t('attachments.noMissing')}</div>}
         {report.missing.map((m, i) => (
           <div key={i} className="search-result" data-testid="missing-attachment">
-            <div className="search-result-file" title={t('attachments.missingWhy')} onClick={go(() => model.open(m.source, 'tab', { line: m.line, mode: 'source' }))}>
+            <div className="search-result-file" title={t('attachments.missingWhy')} {...activate(go(() => model.open(m.source, 'tab', { line: m.line, mode: 'source' })))}>
               <span>{m.target}</span>
             </div>
-            <div className="search-result-match" onClick={go(() => model.open(m.source, 'tab', { line: m.line, mode: 'source' }))}>
+            <div className="search-result-match" {...activate(go(() => model.open(m.source, 'tab', { line: m.line, mode: 'source' })))}>
               {t('attachments.inNote', { note: noteTitle(m.source), line: m.line + 1 })}
             </div>
           </div>
@@ -54,10 +55,10 @@ export function AttachmentsReport({ close }: { close: () => void }) {
         {!report.unused.length && <div className="pane-empty">{t('attachments.noUnused')}</div>}
         {report.unused.map((u) => (
           <div key={u.path} className="search-result" data-testid="unused-attachment">
-            <div className="search-result-file" title={u.path} onClick={go(() => model.open(u.path, 'new'))} onContextMenu={fileMenu(u.path)}>
+            <div className="search-result-file" title={u.path} {...activate(go(() => model.open(u.path, 'new')))} onContextMenu={fileMenu(u.path)}>
               <span>{basename(u.path)}</span>
             </div>
-            <div className="search-result-match" onClick={() => revealInTree(u.path)}>
+            <div className="search-result-match" {...activate(() => revealInTree(u.path))}>
               {u.path.includes('/') ? `${u.path.slice(0, u.path.lastIndexOf('/'))} · ` : ''}
               {t('attachments.unusedWhy')}
             </div>

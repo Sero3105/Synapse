@@ -16,6 +16,17 @@ const LRM = '\u200E'
 
 export function Modals() {
   const modal = useModel((s) => s.modal)
+  // a closed dialog gives focus back to what had it, unless its action already focused something else
+  const returnTo = useRef<HTMLElement | null>(null)
+  useEffect(() => {
+    if (modal) {
+      returnTo.current ??= document.activeElement instanceof HTMLElement ? document.activeElement : null
+      return
+    }
+    const el = returnTo.current
+    returnTo.current = null
+    if (el) requestAnimationFrame(() => el.isConnected && (document.activeElement === document.body || !document.activeElement) && el.focus())
+  }, [!!modal])
   const close = () => {
     const m = model.state.modal
     if (m?.kind === 'prompt') m.resolve(null)
@@ -58,7 +69,7 @@ export function Modals() {
   )
 }
 
-interface Item { key: string; label: string; detail?: string; hint?: string; section?: string; run: (e: { metaKey: boolean }) => void }
+interface Item { key: string; label: string; /** quiet lead-in, e.g. a command's category */ prefix?: string; detail?: string; hint?: string; section?: string; run: (e: { metaKey: boolean }) => void }
 
 function Picker({ items, placeholder, close, empty, onEnterEmpty, instructions }: { items: (q: string) => Item[]; placeholder: string; close: () => void; empty: string; onEnterEmpty?: (q: string) => void; instructions: string }) {
   const [q, setQ] = useState('')
@@ -115,7 +126,10 @@ function Picker({ items, placeholder, close, empty, onEnterEmpty, instructions }
           {it.section && it.section !== list[i - 1]?.section && <div className="suggestion-section" role="presentation">{it.section}</div>}
           <div id={`opt-${i}`} role="option" aria-selected={i === sel} className={`suggestion-item${i === sel ? ' is-selected' : ''}`} onMouseMove={() => setSel(i)} onClick={(e) => choose(i, e)}>
             <div className="suggestion-content">
-              <div className="suggestion-title">{it.label}</div>
+              <div className="suggestion-title" title={(it.prefix ? it.prefix + ' ' : '') + it.label}>
+                {it.prefix && <span className="suggestion-prefix">{it.prefix} </span>}
+                {it.label}
+              </div>
               {it.detail && <div className="suggestion-note">{it.detail}</div>}
             </div>
             {it.hint && <kbd className="suggestion-hotkey">{it.hint}</kbd>}
@@ -129,6 +143,12 @@ function Picker({ items, placeholder, close, empty, onEnterEmpty, instructions }
   )
 }
 
+/** "Editor: Toggle bold" shows its category quietly before the action, like Linear and Raycast. */
+const splitCategory = (name: string) => {
+  const c = name.indexOf(': ')
+  return c > 0 ? { prefix: name.slice(0, c + 1), label: name.slice(c + 2) } : { label: name }
+}
+
 function Palette({ close }: { close: () => void }) {
   return (
     <Picker
@@ -138,7 +158,7 @@ function Palette({ close }: { close: () => void }) {
       instructions={t('palette.help')}
       items={(q) => {
         const available = COMMANDS.filter((c) => !c.when || c.when())
-        const item = (c: (typeof COMMANDS)[number], section?: string): Item => ({ key: c.id, label: commandName(c.id, c.name), hint: hotkeysFor(c.id).map(formatHotkey)[0], section, run: () => runFromPalette(c.id) })
+        const item = (c: (typeof COMMANDS)[number], section?: string): Item => ({ key: c.id, ...splitCategory(commandName(c.id, c.name)), hint: hotkeysFor(c.id).map(formatHotkey)[0], section, run: () => runFromPalette(c.id) })
         if (q)
           return available
             .map((c) => ({ c, s: fuzzyScore(q, commandName(c.id, c.name)) }))
@@ -163,7 +183,7 @@ function Switcher({ close }: { close: () => void }) {
       empty={t('switcher.empty')}
       instructions={t('switcher.help')}
       onEnterEmpty={(q) => {
-        if (INVALID_NAME.test(q.split('/').pop()!)) return model.notice(t('switcher.invalid'), true)
+        if (INVALID_NAME.test(q.split('/').pop()!)) return model.notice(t('common.invalidName'), true)
         model.createNote({ path: isMd(q) ? q : `${q}.md` })
       }}
       items={(q) => {
@@ -597,7 +617,10 @@ export function Notices() {
       )}
       {notices.map((n) => (
         <div key={n.id} className={`notice${n.error ? ' is-error' : ''}`} role={n.error ? 'alert' : 'status'} onClick={() => model.set({ notices: model.state.notices.filter((x) => x.id !== n.id) })}>
-          {n.text}
+          <span className="notice-text">{n.text}</span>
+          <button type="button" className="icon-btn notice-close" aria-label={t('common.close')}>
+            <X size={12} />
+          </button>
         </div>
       ))}
     </div>

@@ -95,6 +95,8 @@ export const IMAGE_EXT = /\.(png|jpe?g|gif|webp|svg|bmp|avif)$/i
 export const isMd = (p: string) => /\.md$/i.test(p)
 /** Window width (px) under which the side docks float over the note; matches the CSS media query. */
 export const NARROW = 720
+/** Window width (px) under which the note-context dock floats; matches the CSS media query. */
+export const FLOATING_RIGHT = 960
 export const dirOf = (p: string) => (p.includes('/') ? p.slice(0, p.lastIndexOf('/')) : '')
 
 /** User-facing error text: known filesystem error codes are translated, anything else keeps its message. */

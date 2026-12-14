@@ -55,8 +55,10 @@ export abstract class ModelBase {
   // ---------- notices / dialogs ----------
   notice(text: string, error = false) {
     const id = newId() as unknown as number
-    this.set({ notices: [...this.state.notices, { id, text, error }] })
-    setTimeout(() => this.set({ notices: this.state.notices.filter((n) => n.id !== id) }), error ? 7000 : 3500)
+    // the same text twice is one notice; at most three stay on screen
+    this.set({ notices: [...this.state.notices.filter((n) => n.text !== text), { id, text, error }].slice(-3) })
+    // errors stay until dismissed: their text may say how to recover, and must not vanish while being read
+    if (!error) setTimeout(() => this.set({ notices: this.state.notices.filter((n) => n.id !== id) }), 3500)
   }
 
   error(e: unknown) {

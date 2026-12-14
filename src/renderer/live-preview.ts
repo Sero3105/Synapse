@@ -10,9 +10,13 @@ import { fileUrl } from './api'
 import { model, IMAGE_EXT } from './model'
 import { t } from '../shared/i18n'
 import { renderTex, INLINE_MATH, BLOCK_MATH } from './math'
-import { renderInlineMarkdown, followAnchor } from './components/Reading'
+import { renderInlineMarkdown, followAnchor, propertiesHtml } from './components/Reading'
+import { parseProperties, type Property } from '../shared/properties'
 
 const hide = Decoration.replace({})
+const tagMark = Decoration.mark({ class: 'cm-lp-tag' })
+/** Same rule as the reading view: # after a space, comma or parenthesis, at least one letter. */
+const TAG = /(^|[\s(,])(#[\p{L}\p{N}_\-/]*[\p{L}_\-/][\p{L}\p{N}_\-/]*)/gu
 
 class BulletWidget extends WidgetType {
   eq() {
@@ -275,6 +279,13 @@ function buildDecorations(view: EditorView, notePath: string): DecorationSet {
           decos.push(hide.range(start, start + 2), Decoration.mark({ class: 'cm-lp-highlight' }).range(start + 2, end - 2), hide.range(end - 2, end))
         }
       }
+      // #tags look like tags on every line (nothing is hidden, so the cursor line keeps them too)
+      if (line.text.includes('#') && !inMath(line.from)) {
+        for (const m of line.text.matchAll(TAG)) {
+          const start = line.from + m.index! + m[1].length
+          if (!inCode(start)) decos.push(tagMark.range(start, start + m[2].length))
+        }
+      }
       pos = line.to + 1
     }
   }
@@ -509,6 +520,59 @@ export const liveTables = StateField.define<DecorationSet>({
   provide: (f) => EditorView.decorations.from(f),
 })
 
+// ---------- properties (frontmatter) ----------
+
+class PropertiesWidget extends WidgetType {
+  constructor(readonly props: Property[], readonly key: string) {
+    super()
+  }
+
+  eq(other: PropertiesWidget) {
+    return other.key === this.key
+  }
+
+  toDOM(view: EditorView) {
+    const wrap = document.createElement('div')
+    wrap.className = 'cm-lp-props'
+    wrap.title = t('props.edit')
+    wrap.innerHTML = propertiesHtml(this.props)
+    // a click opens the YAML for editing, on the first property line
+    wrap.addEventListener('mousedown', (e) => {
+      e.preventDefault()
+      const from = view.posAtDOM(wrap)
+      view.dispatch({ selection: { anchor: view.state.doc.lineAt(from).to + 1 } })
+      view.focus()
+    })
+    return wrap
+  }
+
+  ignoreEvent() {
+    return true
+  }
+}
+
+function propertyDecorations(state: EditorState): DecorationSet {
+  const node = syntaxTree(state).topNode.firstChild
+  if (node?.name !== 'Frontmatter') return Decoration.none
+  const { from, to } = node
+  if (state.selection.ranges.some((r) => r.head > from && r.head <= to)) return Decoration.none
+  const text = state.sliceDoc(from, to)
+  const body = /^---[^\n]*\n([\s\S]*?)\n?(?:---|\.\.\.)\s*$/.exec(text)?.[1]
+  const props = body === undefined ? null : parseProperties(body)
+  if (!props) return Decoration.none
+  return Decoration.set(Decoration.replace({ widget: new PropertiesWidget(props, body!), block: true }).range(from, to))
+}
+
+/** Frontmatter shown as properties while the cursor is outside it. */
+export const liveProperties = StateField.define<DecorationSet>({
+  create: propertyDecorations,
+  update(value, tr) {
+    if (tr.docChanged || tr.selection || syntaxTree(tr.state) !== syntaxTree(tr.startState)) return propertyDecorations(tr.state)
+    return value
+  },
+  provide: (f) => EditorView.decorations.from(f),
+})
+
 // ---------- math blocks ----------
 
 function mathDecorations(state: EditorState): DecorationSet {
@@ -530,4 +594,4 @@ export const liveMath = StateField.define<DecorationSet>({
 })
 
 /** Everything Live Preview adds to the editor of the note at `path`. */
-export const livePreviewExtensions = (path: string) => [livePreview(path), liveTables, liveMath, notePath.of(path)]
+export const livePreviewExtensions = (path: string) => [livePreview(path), liveTables, liveMath, liveProperties, notePath.of(path)]

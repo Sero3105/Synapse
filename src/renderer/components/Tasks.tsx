@@ -1,8 +1,9 @@
 // Tasks across the vault, a view in the navigator.
 import { useMemo, useState } from 'react'
+import { activate } from './activate'
 import { X } from 'lucide-react'
 import { model, useModel } from '../model'
-import { noteTitle, type IndexedNote } from '../../shared/markdown'
+import { noteTitle, snippetParts, type IndexedNote } from '../../shared/markdown'
 import { parseTasks, toggleTaskLine, type Task } from '../../shared/tasks'
 import { t, tn } from '../../shared/i18n'
 
@@ -31,12 +32,14 @@ export function TasksPanel() {
   const indexVersion = useModel((s) => s.indexVersion)
   const [filter, setFilter] = useState<Filter>('open')
   const [query, setQuery] = useState('')
-  const { groups, total } = useMemo(() => {
+  const { groups, total, any } = useMemo(() => {
     const q = query.trim().toLowerCase()
     const groups: { path: string; tasks: Task[] }[] = []
     let total = 0
     let shown = 0
+    let any = false
     for (const n of [...model.index.notes.values()].sort((a, b) => a.path.localeCompare(b.path))) {
+      any ||= tasksOf(n).length > 0
       const tasks = tasksOf(n).filter((x) => (filter === 'all' || x.done === (filter === 'done')) && (!q || x.text.toLowerCase().includes(q)))
       if (!tasks.length) continue
       total += tasks.length
@@ -45,7 +48,7 @@ export function TasksPanel() {
       shown += visible.length
       groups.push({ path: n.path, tasks: visible })
     }
-    return { groups, total }
+    return { groups, total, any }
   }, [indexVersion, filter, query])
   const shown = groups.reduce((n, g) => n + g.tasks.length, 0)
   const filters: { id: Filter; label: string }[] = [
@@ -72,11 +75,11 @@ export function TasksPanel() {
         )}
       </div>
       {total > 0 && <div className="search-summary">{tn('tasks.count', total)}{shown < total && ` · ${t('tasks.capped', { shown, total })}`}</div>}
-      {!total && <div className="pane-empty">{t('tasks.none')}</div>}
+      {!total && <div className="pane-empty">{t(any ? 'tasks.noMatch' : 'tasks.none')}</div>}
       <div className="search-results">
         {groups.map((g) => (
           <div key={g.path} className="search-result">
-            <div className="search-result-file" onClick={(e) => model.open(g.path, e.metaKey ? 'new' : 'tab')}>
+            <div className="search-result-file" {...activate((e) => model.open(g.path, e.metaKey ? 'new' : 'tab'))}>
               <span>{noteTitle(g.path)}</span>
               <span className="count">{g.tasks.length}</span>
             </div>
@@ -85,10 +88,10 @@ export function TasksPanel() {
                 key={task.line}
                 className={`search-result-match task-row${task.done ? ' is-done' : ''}`}
                 style={{ '--depth': Math.min(4, Math.floor(task.indent / 2)) } as React.CSSProperties}
-                onClick={(e) => model.open(g.path, e.metaKey ? 'new' : 'tab', { line: task.line, mode: 'source' })}
+                {...activate((e) => model.open(g.path, e.metaKey ? 'new' : 'tab', { line: task.line, mode: 'source' }))}
               >
-                <input type="checkbox" className="task-checkbox" checked={task.done} aria-label={task.text} onClick={(e) => e.stopPropagation()} onChange={() => toggle(g.path, task).catch((e) => model.error(e))} />
-                <span className="task-text">{task.text}</span>
+                <input type="checkbox" className="task-checkbox" checked={task.done} aria-label={snippetParts(task.text, '').map((p) => p.text).join('')} onClick={(e) => e.stopPropagation()} onChange={() => toggle(g.path, task).catch((e) => model.error(e))} />
+                <span className="task-text">{snippetParts(task.text, '').map((p, i) => (p.link ? <span key={i} className="snippet-link">{p.text}</span> : p.text))}</span>
               </div>
             ))}
           </div>

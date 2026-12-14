@@ -48,6 +48,10 @@ test('frontmatter is one quiet block, never a heading; paragraphs get no fold ar
   env = makeEnv({ 'Note.md': '---\ntags: [a, b]\nautore: Sero\n---\n# Title\n\nA paragraph\non two lines.\n\n> a quote\n> two lines\n' })
   const { app, win } = await launch(env)
   await win.locator('.tree-item-self', { hasText: 'Note' }).click()
+  // Live Preview shows the properties; a click opens the YAML
+  await expect(win.locator('.cm-lp-props .prop')).toHaveCount(2)
+  await expect(win.locator('.cm-lp-props .prop-chip')).toHaveText(['#a', '#b'])
+  await win.locator('.cm-lp-props').click()
   await expect(win.locator('.cm-line.cm-frontmatter')).toHaveCount(4)
   await expect(win.locator('.cm-line', { hasText: 'autore: Sero' })).not.toHaveClass(/cm-header|HyperMD-header/)
   // arrows: the frontmatter and the heading only

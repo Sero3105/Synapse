@@ -49,7 +49,8 @@ export function localNodes(edges: [number, number][], base: boolean[], center: n
 
 /** Distinct hues that read on light and dark pages; violet is left out, it is the focus accent. */
 // neighbours in the list are far apart in hue, so the first groups never look alike
-export const GROUP_COLORS = ['#e5484d', '#0090ff', '#e2a336', '#46a758', '#d6409f', '#12a594', '#f76b15', '#a07553']
+// the first groups are the biggest: no red (the danger colour) and no red/green pair among them
+export const GROUP_COLORS = ['#0090ff', '#e2a336', '#d6409f', '#12a594', '#46a758', '#f76b15', '#a07553', '#e5484d']
 
 /** A further distinct colour for group `i` past the palette: hues spread by the golden angle. */
 export function extraColor(i: number): string {

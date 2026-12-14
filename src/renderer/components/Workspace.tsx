@@ -395,7 +395,7 @@ function EmptyTab({ paneId, tabId }: { paneId: string; tabId: string }) {
       <section className="empty-tab-recent" aria-label={title}>
         <h2>{icon}{title}</h2>
         {paths.map((p) => (
-          <button key={p} className="recent-row" onClick={(e) => model.open(p, e.metaKey ? 'new' : 'tab')} onContextMenu={(e) => model.openMenu(e, [{ label: tr('files.openNewTab'), run: () => model.open(p, 'new') }, ...menu(p)])}>
+          <button key={p} className="recent-row" title={p} onClick={(e) => model.open(p, e.metaKey ? 'new' : 'tab')} onContextMenu={(e) => model.openMenu(e, [{ label: tr('files.openNewTab'), run: () => model.open(p, 'new') }, ...menu(p)])}>
             <FileText size={15} strokeWidth={1.75} className="recent-icon" />
             <span className="recent-title">{isMd(p) ? noteTitle(p) : basename(p)}</span>
             {p.includes('/') && <span className="recent-path">{p.slice(0, p.lastIndexOf('/'))}</span>}

@@ -21,3 +21,15 @@ test('nested tags show as a tree; a parent opens a search that includes its chil
   await expect(win.getByTestId('search-results')).not.toContainText('Other')
   await app.close()
 })
+
+test('tags in Live Preview look like tags and a click searches for them', async () => {
+  env = makeEnv({ 'Tagged.md': 'Intro line\n\nsome text #study/exam here\n' })
+  const { app, win } = await launch(env)
+  await win.locator('.tree-item-self', { hasText: 'Tagged' }).click()
+  await win.locator('.cm-line', { hasText: 'Intro' }).click()
+  const tag = win.locator('.cm-lp-tag', { hasText: '#study/exam' })
+  await expect(tag).toBeVisible()
+  await tag.click()
+  await expect(win.locator('#search-input')).toHaveValue('tag:#study/exam')
+  await app.close()
+})

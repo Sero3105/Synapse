@@ -1,6 +1,7 @@
 import { Fragment, useEffect, useMemo, useState } from 'react'
 import { PanelLeft, PanelRight } from 'lucide-react'
 import { model, useModel } from './model'
+import { NARROW, FLOATING_RIGHT } from './model-types'
 import { Workspace } from './components/Workspace'
 import { Navigator, ContextPanel } from './components/Sidebars'
 import { Modals, ContextMenu, Notices, VaultManager } from './components/Modals'
@@ -28,6 +29,10 @@ function useApplyPrefs(prefs: Prefs | undefined) {
   useEffect(() => {
     const p = prefs
     const dark = !p || p.theme === 'dark' || (p.theme === 'system' && systemDark)
+    if (document.body.classList.contains('theme-dark') !== dark) {
+      document.body.classList.add('is-theming')
+      requestAnimationFrame(() => requestAnimationFrame(() => document.body.classList.remove('is-theming')))
+    }
     document.body.classList.toggle('theme-dark', dark)
     document.body.classList.toggle('theme-light', !dark)
     if (!p) return
@@ -84,6 +89,7 @@ function Shell({ loading }: { loading: boolean }) {
   const vaultId = useModel((s) => s.snap!.vault!.id)
   const [live, setLive] = useState<Partial<Layout>>({})
   const L = { ...layout, ...live }
+  const modalOpen = useModel((s) => !!s.modal)
 
   /** Drag a sidebar edge: update locally while dragging, persist once on release. */
   const resize = (side: 'left' | 'right') => (e: React.PointerEvent) => {
@@ -117,9 +123,20 @@ function Shell({ loading }: { loading: boolean }) {
     model.setLayout({ [key]: Math.min(800, Math.max(200, layout[key] + (side === 'left' ? step : -step))) })
   }
 
+  // in a narrow window the docks float over the note: a click on the note puts them away
+  const closeFloatingDocks = () => {
+    const w = window.innerWidth
+    const patch: Partial<typeof L> = {}
+    if (L.rightOpen && w <= FLOATING_RIGHT) patch.rightOpen = false
+    if (L.leftOpen && w <= NARROW) patch.leftOpen = false
+    if (Object.keys(patch).length) model.setLayout(patch)
+  }
+
   return (
     <div
       className={`shell${L.leftOpen ? '' : ' left-collapsed'}${L.rightOpen ? '' : ' right-collapsed'}`}
+      // an open dialog owns the keyboard: Tab cannot wander into the docks or the note behind it
+      inert={modalOpen}
       style={{ '--left-w': `${L.leftWidth}px`, '--right-w': `${L.rightWidth}px` } as React.CSSProperties}
       key={vaultId}
     >
@@ -141,7 +158,7 @@ function Shell({ loading }: { loading: boolean }) {
       </aside>
       {L.leftOpen && <div className="dock-resizer" role="separator" tabIndex={0} aria-orientation="vertical" aria-label={t('shell.resizeNavigator')} aria-valuenow={L.leftWidth} onPointerDown={resize('left')} onKeyDown={keyResize('left')} />}
 
-      <main className="workspace">
+      <main className="workspace" onPointerDown={closeFloatingDocks}>
         <div className="workspace-body">{loading ? <div className="view-loading">{t('shell.openingVault')}</div> : <Workspace />}</div>
         <StatusBar />
       </main>

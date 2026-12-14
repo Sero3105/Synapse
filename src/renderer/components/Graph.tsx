@@ -16,6 +16,8 @@ function groupOf(id: string, by: GraphSettings['colorBy']): string | null {
 
 interface Node { id: string; label: string; x: number; y: number; vx: number; vy: number; deg: number; unresolved: boolean; fixed?: boolean }
 
+const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)')
+
 export function GraphView() {
   const canvas = useRef<HTMLCanvasElement>(null)
   const indexVersion = useModel((s) => s.indexVersion)
@@ -174,7 +176,11 @@ export function GraphView() {
         }
         setShown(visible.filter(Boolean).length)
       }
-      if (state.alpha > 0.002) step()
+      // with Reduce Motion the layout settles before it is drawn: the nodes appear in place
+      if (state.alpha > 0.002) {
+        if (reduceMotion.matches) for (let i = 0; i < 600 && state.alpha > 0.002; i++) step()
+        else step()
+      }
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
       ctx.clearRect(0, 0, w, h)
       ctx.translate(w / 2 + view.x, h / 2 + view.y)
@@ -305,6 +311,18 @@ export function GraphView() {
     cv.addEventListener('pointermove', onMove)
     cv.addEventListener('pointerup', onUp)
     cv.addEventListener('wheel', onWheel, { passive: false })
+    // keyboard: arrows pan, +/- zoom, 0 recentres
+    const onKey = (e: KeyboardEvent) => {
+      const pan = { ArrowLeft: [40, 0], ArrowRight: [-40, 0], ArrowUp: [0, 40], ArrowDown: [0, -40] }[e.key]
+      if (pan) view = { ...view, x: view.x + pan[0], y: view.y + pan[1] }
+      else if (e.key === '+' || e.key === '=') view = { ...view, k: Math.min(4, view.k * 1.2) }
+      else if (e.key === '-') view = { ...view, k: Math.max(0.1, view.k / 1.2) }
+      else if (e.key === '0') view = { x: 0, y: 0, k: 1 }
+      else return
+      e.preventDefault()
+      wake()
+    }
+    cv.addEventListener('keydown', onKey)
     return () => {
       lastView.current = view
       cancelAnimationFrame(raf)
@@ -314,6 +332,7 @@ export function GraphView() {
       cv.removeEventListener('pointermove', onMove)
       cv.removeEventListener('pointerup', onUp)
       cv.removeEventListener('wheel', onWheel)
+      cv.removeEventListener('keydown', onKey)
     }
   }, [indexVersion, settings])
 
@@ -576,7 +595,7 @@ function NotePicker({ pick, close, pinned }: { pick: (path: string | null) => vo
             )}
           </div>
         ))}
-        {!items.length && <div className="graph-picker-empty">{t('search.noResults')}</div>}
+        {!items.length && <div className="graph-picker-empty">{t('graph.pickerEmpty')}</div>}
       </div>
     </div>
   )

@@ -1,8 +1,9 @@
 import { Fragment, useMemo, useState, useRef, useEffect } from 'react'
+import { activate } from './activate'
 import { Search, Hash, ListChecks, Folder, FolderOpen, FolderTree, Waypoints, FilePlus, FolderPlus, ChevronsDownUp, ChevronRight, ChevronsUpDown, FileText, Image as ImageIcon, File as FileIcon, X, Settings } from 'lucide-react'
 import { model, useModel, isMd, IMAGE_EXT } from '../model'
 import { api, FileEntry } from '../api'
-import { noteTitle, basename, Link, wordCount, SEARCH_SYNTAX, linkMentionLine, shortestLinkText, snippetParts, type TagNode } from '../../shared/markdown'
+import { noteTitle, basename, Link, wordCount, SEARCH_SYNTAX, linkMentionLine, shortestLinkText, snippetParts, INVALID_NAME, type TagNode } from '../../shared/markdown'
 import { runCommand, hotkeysFor, formatHotkey } from '../commands'
 import { sortEntries, type FileSort } from '../../shared/file-sort'
 import { t, tn, getLanguage } from '../../shared/i18n'
@@ -409,7 +410,7 @@ function TreeItem({ node, depth, active, forceOpen }: { node: TreeNode; depth: n
             <span className="tree-icon">{isMd(node.name) ? <FileText {...ICON} /> : IMAGE_EXT.test(node.name) ? <ImageIcon {...ICON} /> : <FileIcon {...ICON} />}</span>
           </>
         )}
-        <span className="tree-item-inner">{label}</span>
+        <span className="tree-item-inner" title={label}>{label}</span>
         {!isFolder && !isMd(node.name) && <span className="nav-file-tag">{node.name.split('.').pop()?.toUpperCase()}</span>}
       </div>
       {isFolder && open && (
@@ -462,6 +463,14 @@ function SearchPanel() {
           aria-label={t('search.label')}
           value={query}
           onChange={(e) => model.set({ searchQuery: e.target.value })}
+          onKeyDown={(e) => {
+            // Enter opens the best hit, ↓ moves into the results
+            if (e.key === 'Enter' && hits[0]) model.open(hits[0].path, e.metaKey ? 'new' : 'tab')
+            else if (e.key === 'ArrowDown') {
+              e.preventDefault()
+              document.querySelector<HTMLElement>('[data-testid="search-results"] [role="button"]')?.focus()
+            }
+          }}
         />
         {query && (
           <button className="icon-btn clear" aria-label={t('search.clear')} onClick={() => model.set({ searchQuery: '' })}>
@@ -470,11 +479,20 @@ function SearchPanel() {
         )}
       </div>
       {!query && <SearchSyntax />}
-      {debounced && <div className="search-summary">{hits.length ? tn('search.files', hits.length) + (total ? ', ' + tn('search.matches', total) : '') : t('search.noResults')}</div>}
+      {debounced && (
+        <div className="search-summary" role="status">
+          {hits.length ? tn('search.files', hits.length) + (total ? ', ' + tn('search.matches', total) : '') : t('search.noResults', { q: debounced.trim() })}
+        </div>
+      )}
+      {debounced && !hits.length && /^[^:]+$/.test(debounced.trim()) && !INVALID_NAME.test(debounced.trim()) && (
+        <button className="btn small search-create" onClick={() => model.createNote({ path: `${debounced.trim()}.md` }).catch((err) => model.error(err))}>
+          {t('search.createNote', { q: debounced.trim() })}
+        </button>
+      )}
       <div className="search-results" data-testid="search-results">
         {hits.map((h) => (
           <div key={h.path} className="search-result">
-            <div className="search-result-file" onClick={(e) => (e.altKey ? setCollapsed({ ...collapsed, [h.path]: !collapsed[h.path] }) : model.open(h.path, e.metaKey ? 'new' : 'tab'))}>
+            <div className="search-result-file" {...activate((e) => (e.altKey ? setCollapsed({ ...collapsed, [h.path]: !collapsed[h.path] }) : model.open(h.path, e.metaKey ? 'new' : 'tab')))}>
               <ChevronRight
                 size={14}
                 className={`tree-chevron${collapsed[h.path] ? '' : ' is-open'}`}
@@ -483,12 +501,12 @@ function SearchPanel() {
                   setCollapsed({ ...collapsed, [h.path]: !collapsed[h.path] })
                 }}
               />
-              <span>{noteTitle(h.path)}</span>
+              <span title={h.path}>{noteTitle(h.path)}</span>
               {h.matches.length > 0 && <span className="count">{h.matches.length}</span>}
             </div>
             {!collapsed[h.path] &&
               h.matches.map((m) => (
-                <div key={m.line} className="search-result-match" onClick={(e) => model.open(h.path, e.metaKey ? 'new' : 'tab', { line: m.line, mode: 'source' })}>
+                <div key={m.line} className="search-result-match" {...activate((e) => model.open(h.path, e.metaKey ? 'new' : 'tab', { line: m.line, mode: 'source' }))}>
                   <Highlighted text={m.text} ranges={m.ranges} />
                 </div>
               ))}
@@ -527,7 +545,7 @@ function TagsPanel() {
       const isOpen = !!open[k]
       return (
         <Fragment key={k}>
-          <div className="tag-row" tabIndex={0} style={{ paddingLeft: 8 + depth * 14 }} onClick={() => searchTag(n.tag)} onKeyDown={(e) => e.key === 'Enter' && searchTag(n.tag)}>
+          <div className="tag-row" style={{ paddingLeft: 8 + depth * 14 }} {...activate(() => searchTag(n.tag))} role={undefined /* holds the toggle button */}>
             {n.children.length ? (
               <button
                 className="tag-toggle"
@@ -570,7 +588,7 @@ function LinkContext({ source, link }: { source: string; link: Link }) {
   const content = model.state.buffers[source]?.content ?? model.index.notes.get(source)?.content ?? ''
   const line = content.split('\n')[link.line] ?? ''
   return (
-    <div className="search-result-match" onClick={(e) => model.open(source, e.metaKey ? 'new' : 'tab', { line: link.line, mode: 'source' })}>
+    <div className="search-result-match" {...activate((e) => model.open(source, e.metaKey ? 'new' : 'tab', { line: link.line, mode: 'source' }))}>
       {snippetParts(line, content.slice(link.start, link.end)).map((p, i) =>
         p.link ? <span key={i} className={p.link === 'own' ? 'snippet-own' : 'snippet-link'}>{p.text}</span> : p.text,
       )}
@@ -602,9 +620,9 @@ function BacklinksPanel() {
       {!back.length && <div className="pane-empty">{t('backlinks.none')}</div>}
       {back.map((b) => (
         <div key={b.source} className="search-result">
-          <div className="search-result-file" onClick={(e) => model.open(b.source, e.metaKey ? 'new' : 'tab')}>
+          <div className="search-result-file" {...activate((e) => model.open(b.source, e.metaKey ? 'new' : 'tab'))}>
             <span>{noteTitle(b.source)}</span>
-            <span className="count">{b.links.length}</span>
+            {b.links.length > 1 && <span className="count">{b.links.length}</span>}
           </div>
           {b.links.map((l, i) => (
             <LinkContext key={i} source={b.source} link={l} />
@@ -617,13 +635,13 @@ function BacklinksPanel() {
       {showUnlinked && !unlinked.length && <div className="pane-empty">{t('backlinks.noUnlinked')}</div>}
       {unlinked.map((u, i) => (
         <div key={i} className="search-result">
-          <div className="search-result-file" onClick={() => model.open(u.source, 'tab', { line: u.line, mode: 'source' })}>
+          <div className="search-result-file" {...activate(() => model.open(u.source, 'tab', { line: u.line, mode: 'source' }))} role={undefined /* holds the Link button */}>
             <span>{noteTitle(u.source)}</span>
             <button className="mention-link" onClick={(e) => (e.stopPropagation(), linkMention(path!, u).catch((err) => model.error(err)))}>
               {t('backlinks.link')}
             </button>
           </div>
-          <div className="search-result-match" onClick={() => model.open(u.source, 'tab', { line: u.line, mode: 'source' })}>
+          <div className="search-result-match" {...activate(() => model.open(u.source, 'tab', { line: u.line, mode: 'source' }))}>
             {u.text.trim().slice(0, 240)}
           </div>
         </div>
@@ -657,13 +675,13 @@ function OutgoingPanel() {
       <div className="pane-subheader">{t('outgoing.links')} <span className="count">{links.resolved.length}</span></div>
       {!links.resolved.length && <div className="pane-empty">{t('outgoing.none')}</div>}
       {links.resolved.map((r) => (
-        <div key={r} className="tag-row" tabIndex={0} onClick={(e) => model.open(r, e.metaKey ? 'new' : 'tab')}>
+        <div key={r} className="tag-row" {...activate((e) => model.open(r, e.metaKey ? 'new' : 'tab'))}>
           {isMd(r) ? noteTitle(r) : basename(r)}
         </div>
       ))}
       <div className="pane-subheader">{t('outgoing.unresolved')} <span className="count">{links.unresolved.length}</span></div>
       {links.unresolved.map((u) => (
-        <div key={u} className="tag-row is-unresolved" tabIndex={0} title={t('outgoing.clickToCreate')} onClick={() => model.followLink(u, path)}>
+        <div key={u} className="tag-row is-unresolved" title={t('outgoing.clickToCreate')} {...activate(() => model.followLink(u, path))}>
           {u}
         </div>
       ))}
@@ -682,7 +700,7 @@ function OutlinePanel() {
   return (
     <div className="outline-panel" ref={ref}>
       {headings.map((h, i) => (
-        <div key={i} className="tag-row" tabIndex={0} style={{ paddingLeft: 10 + (h.level - min) * 14 }} onClick={() => model.open(path, 'tab', { line: h.line, mode: 'source' })}>
+        <div key={i} className="tag-row" style={{ paddingLeft: 10 + (h.level - min) * 14 }} {...activate(() => model.open(path, 'tab', { line: h.line, mode: 'source' }))}>
           {h.text}
         </div>
       ))}

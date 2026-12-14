@@ -198,6 +198,8 @@ function CaptureHotkey() {
         ref={(el) => el?.focus()}
         onBlur={() => setRecording(false)}
         onKeyDown={(e) => {
+          // plain Tab leaves the field (blur cancels recording) instead of becoming the hotkey
+          if (e.key === 'Tab' && !e.metaKey && !e.ctrlKey && !e.altKey) return
           e.preventDefault()
           e.stopPropagation()
           if (e.key === 'Escape') return setRecording(false)
@@ -477,6 +479,7 @@ function HotkeysTab() {
                   ref={(el) => el?.focus()}
                   onBlur={() => setCapture(null)}
                   onKeyDown={(e) => {
+                    if (e.key === 'Tab' && !e.metaKey && !e.ctrlKey && !e.altKey) return
                     e.preventDefault()
                     e.stopPropagation()
                     if (e.key === 'Escape') return setCapture(null)

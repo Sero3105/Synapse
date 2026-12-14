@@ -63,7 +63,7 @@ export abstract class FileModel extends WorkspaceModel {
   async createFolder(parent = '') {
     const name = await this.prompt(t('dialog.newFolder'), '', t('common.create'))
     if (!name) return
-    if (INVALID_NAME.test(name) || name.startsWith('.')) return this.notice(t('notice.invalidFolder'), true)
+    if (INVALID_NAME.test(name) || name.startsWith('.')) return this.notice(t('common.invalidName'), true)
     const path = parent ? `${parent}/${name}` : name
     try {
       await api.mkdir(path)

@@ -31,7 +31,6 @@ const hl = HighlightStyle.define([
   { tag: t.monospace, class: 'cm-inline-code' },
   { tag: t.quote, class: 'cm-quote' },
   { tag: [t.processingInstruction, t.meta, t.contentSeparator], class: 'cm-formatting' },
-  { tag: t.list, class: 'cm-list' },
   { tag: t.keyword, class: 'cm-kw' },
   { tag: [t.string, t.special(t.string)], class: 'cm-str' },
   { tag: t.comment, class: 'cm-comment' },
@@ -264,6 +263,14 @@ export function Editor({ tab, paneId }: { tab: Tab; paneId: string }) {
               return true
             },
             mousedown: (e, v) => {
+              // a click on a tag (off the cursor's line) searches for it, like in the reading view
+              const tag = e.button === 0 && !e.shiftKey ? (e.target as HTMLElement).closest?.('.cm-lp-tag') : null
+              if (tag && !tag.closest('.cm-activeLine')) {
+                e.preventDefault()
+                model.set({ searchQuery: `tag:${tag.textContent}` })
+                model.setLayout({ leftOpen: true, leftTab: 'search' })
+                return true
+              }
               // Cmd/Ctrl-click follows any link; a plain click follows links rendered by Live Preview
               const rendered = e.button === 0 && !e.shiftKey && (e.target as HTMLElement).closest?.('.cm-lp-link')
               if (!(e.metaKey || e.ctrlKey || rendered)) return false
