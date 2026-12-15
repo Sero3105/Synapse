@@ -94,7 +94,7 @@ git clone https://github.com/Sero3105/Synapse.git
 cd Synapse
 npm install
 npm run package       # builds release/mac-arm64/Synapse.app
-npm run install:app   # copies it to /Applications/Synapse.app
+npm run install:app   # moves it to /Applications/Synapse.app (no copy left in release/)
 ```
 
 Requirements for building: Node.js 22 or newer.

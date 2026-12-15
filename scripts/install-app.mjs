@@ -1,4 +1,4 @@
-// Install release/mac-arm64/Synapse.app into /Applications.
+// Install release/mac-arm64/Synapse.app into /Applications, then remove the build copies from release/.
 // Refuses to replace anything that isn't a previous Synapse build; user data
 // (~/Library/Application Support/Synapse and vaults) is never touched.
 import fs from 'node:fs'
@@ -40,3 +40,14 @@ if (fs.existsSync(dest)) {
 } else fs.renameSync(staging, dest)
 execFileSync('/usr/bin/codesign', ['--verify', '--deep', dest])
 console.log(`Installed ${dest}`)
+
+// macOS lists every Synapse.app it finds (Launchpad, Spotlight), so the build outputs left in release/
+// showed up as extra copies next to the installed one. Drop them (npm run package rebuilds them).
+const LSREGISTER = '/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister'
+for (const build of ['release/mac-arm64/Synapse.app', 'release/mac/Synapse.app'].map((p) => path.resolve(p))) {
+  if (!fs.existsSync(build)) continue
+  try {
+    execFileSync(LSREGISTER, ['-u', build])
+  } catch { /* not registered */ }
+  fs.rmSync(build, { recursive: true, force: true })
+}
