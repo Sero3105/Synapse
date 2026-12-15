@@ -406,6 +406,35 @@ test('live preview hides markup off the cursor line and edits tables in place', 
   await app.close()
 })
 
+test('selecting in live preview does not reflow the lines being selected', async () => {
+  fs.writeFileSync(path.join(vaultA, 'Sel.md'), 'Top\n\n- one `a` here\n- two `b` here\n- three `c` here\n')
+  seedRegistry('A')
+  const { app, win } = await launch()
+  await win.locator('.tree-item-self', { hasText: 'Sel' }).click()
+  const content = win.locator('.cm-content')
+  await content.click({ position: { x: 5, y: 5 } })
+  const one = await win.locator('.cm-line', { hasText: 'one' }).boundingBox()
+  const three = await win.locator('.cm-line', { hasText: 'three' }).boundingBox()
+  await win.mouse.move(one!.x + 30, one!.y + one!.height / 2)
+  await win.mouse.down()
+  await win.mouse.move(three!.x + 60, three!.y + three!.height / 2, { steps: 8 })
+  // mid-drag nothing switches to source, so the text under the pointer stays put
+  await expect(content).not.toContainText('`')
+  await win.mouse.up()
+  // released: only the line holding the selection's end shows its Markdown
+  await expect(win.locator('.cm-line', { hasText: 'three' })).toContainText('`c`')
+  await expect(win.locator('.cm-line', { hasText: 'one' })).not.toContainText('`')
+  await expect(win.locator('.cm-line', { hasText: 'two' })).not.toContainText('`')
+  // the keyboard too: Shift+Down reveals the line it reaches, not every line in between
+  await win.locator('.cm-line', { hasText: 'Top' }).click()
+  await win.keyboard.press('Shift+ArrowDown')
+  await win.keyboard.press('Shift+ArrowDown')
+  await win.keyboard.press('Shift+ArrowDown')
+  await expect(win.locator('.cm-line', { hasText: 'two' })).toContainText('`b`')
+  await expect(win.locator('.cm-line', { hasText: 'one' })).not.toContainText('`')
+  await app.close()
+})
+
 test('math renders with KaTeX in live preview and reading view', async () => {
   fs.writeFileSync(path.join(vaultA, 'Math.md'), 'Top\n\nInline $E = mc^2$ here.\n\n$$\n\\int_0^1 x\\,dx\n$$\n\nCosts $5 and $10.\n')
   seedRegistry('A')

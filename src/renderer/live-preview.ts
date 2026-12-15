@@ -1,8 +1,8 @@
-// Live Preview for the CodeMirror editor: Markdown syntax is hidden except on the lines the
-// cursor touches, and tables outside the cursor render as editable grids. The document text is
+// Live Preview for the CodeMirror editor: Markdown syntax is hidden except on the lines holding
+// a cursor, and tables outside the cursor render as editable grids. The document text is
 // never changed by rendering; every edit made through a widget is a normal (undoable) transaction.
 import { Decoration, DecorationSet, EditorView, ViewPlugin, ViewUpdate, WidgetType } from '@codemirror/view'
-import { EditorState, Facet, Range, StateField } from '@codemirror/state'
+import { EditorState, Facet, Range, StateEffect, StateField } from '@codemirror/state'
 import { syntaxTree } from '@codemirror/language'
 import type { SyntaxNode } from '@lezer/common'
 import { parseTable, formatTable, insertColumn, deleteColumn, type Table } from '../shared/table'
@@ -125,15 +125,12 @@ function findMathBlocks(state: EditorState): [number, number, string][] {
   return out
 }
 
-/** Lines touched by any selection range; empty when the editor is not focused. */
+/** Lines holding a cursor (the moving end of each selection); empty when the editor is not focused. Only the head
+ *  counts: revealing every line a selection spans reflowed the whole block while it was being selected. */
 function activeLines(view: EditorView): Set<number> {
   const out = new Set<number>()
   if (!view.hasFocus) return out
-  for (const r of view.state.selection.ranges) {
-    const a = view.state.doc.lineAt(r.from).number
-    const b = view.state.doc.lineAt(r.to).number
-    for (let n = a; n <= b; n++) out.add(n)
-  }
+  for (const r of view.state.selection.ranges) out.add(view.state.doc.lineAt(r.head).number)
   return out
 }
 
@@ -147,9 +144,8 @@ function imageSrc(target: string, notePath: string): string | null {
   return resolved && IMAGE_EXT.test(resolved) ? fileUrl(resolved) : null
 }
 
-function buildDecorations(view: EditorView, notePath: string): DecorationSet {
+function buildDecorations(view: EditorView, notePath: string, active = activeLines(view)): DecorationSet {
   const { state } = view
-  const active = activeLines(view)
   const isActive = (pos: number) => active.has(state.doc.lineAt(pos).number)
   const spanActive = (from: number, to: number) => {
     for (let n = state.doc.lineAt(from).number; n <= state.doc.lineAt(to).number; n++) if (active.has(n)) return true
@@ -315,19 +311,41 @@ function linkDecorations(n: SyntaxNode, image: boolean, state: EditorState, acti
   decos.push(hide.range(textTo, n.to))
 }
 
+const dragEnded = StateEffect.define<null>()
+
 export function livePreview(notePath: string) {
   return ViewPlugin.fromClass(
     class {
       decorations: DecorationSet
-      constructor(view: EditorView) {
+      /** Lines revealed when a mouse selection started: kept until the button is released, so the text under the
+       *  pointer does not reflow (and the selection jump) as lines show and hide their Markdown mid-drag. */
+      frozen: Set<number> | null = null
+      constructor(readonly view: EditorView) {
         this.decorations = buildDecorations(view, notePath)
+        window.addEventListener('mouseup', this.release)
+      }
+      release = () => {
+        if (!this.frozen) return
+        this.frozen = null
+        this.view.dispatch({ effects: dragEnded.of(null) })
       }
       update(u: ViewUpdate) {
-        if (u.docChanged || u.selectionSet || u.viewportChanged || u.focusChanged || syntaxTree(u.state) !== syntaxTree(u.startState))
-          this.decorations = buildDecorations(u.view, notePath)
+        if (u.docChanged || u.selectionSet || u.viewportChanged || u.focusChanged || syntaxTree(u.state) !== syntaxTree(u.startState) || u.transactions.some((t) => t.effects.some((e) => e.is(dragEnded))))
+          this.decorations = buildDecorations(u.view, notePath, this.frozen ?? undefined)
+      }
+      destroy() {
+        window.removeEventListener('mouseup', this.release)
       }
     },
-    { decorations: (v) => v.decorations },
+    {
+      decorations: (v) => v.decorations,
+      eventHandlers: {
+        // runs before CodeMirror moves the selection, so these are the lines revealed before the click
+        mousedown(e) {
+          if (e.button === 0) this.frozen = activeLines(this.view)
+        },
+      },
+    },
   )
 }
 
