@@ -38,7 +38,7 @@ test('a note outside every vault opens its folder as a new vault, after asking',
   const { app } = await launch(env)
   // stand-in for the user choosing "Open Folder as Vault" in the native question
   await app.evaluate(({ dialog }) => {
-    dialog.showMessageBox = (async () => ({ response: 0, checkboxChecked: false })) as typeof dialog.showMessageBox
+    dialog.showMessageBox = (async () => ({ response: 1, checkboxChecked: false })) as typeof dialog.showMessageBox
   })
   const opened = app.waitForEvent('window')
   await app.evaluate(({ app }, f) => app.emit('open-file', { preventDefault() {} }, f), path.join(outside, 'Loose.md'))
@@ -46,6 +46,29 @@ test('a note outside every vault opens its folder as a new vault, after asking',
   await expect(w.locator('.cm-content')).toContainText('not in a vault yet')
   expect(await titles(app)).toEqual(['Loose notes - Synapse', 'Vault - Synapse'])
   await app.close()
+})
+
+test('quick open shows a note outside every vault without making its folder a vault', async () => {
+  env = makeEnv({ 'A note.md': 'a' })
+  const outside = path.join(env.tmp, 'Loose notes')
+  fs.mkdirSync(path.join(outside, 'deep'), { recursive: true })
+  fs.writeFileSync(path.join(outside, 'Loose.md'), 'just a quick look')
+  fs.writeFileSync(path.join(outside, 'Sibling.md'), 's')
+  fs.writeFileSync(path.join(outside, 'deep', 'Deep.md'), 'd')
+  const { app } = await launch(env)
+  // stand-in for the user choosing "Quick Open" in the native question
+  await app.evaluate(({ dialog }) => {
+    dialog.showMessageBox = (async () => ({ response: 0, checkboxChecked: false })) as typeof dialog.showMessageBox
+  })
+  const opened = app.waitForEvent('window')
+  await app.evaluate(({ app }, f) => app.emit('open-file', { preventDefault() {} }, f), path.join(outside, 'Loose.md'))
+  const w = await opened
+  await expect(w.locator('.cm-content')).toContainText('just a quick look')
+  await expect(w.locator('.tree-item', { hasText: 'Sibling' })).toBeVisible()
+  await expect(w.getByText('Deep', { exact: true })).toHaveCount(0) // subfolders are not scanned
+  await app.close()
+  expect(fs.existsSync(path.join(outside, '.synapse'))).toBe(false)
+  expect(Object.values(registry().vaults).map((v) => (v as { path: string }).path)).not.toContain(outside)
 })
 
 test('every vault that had a window comes back at launch', async () => {

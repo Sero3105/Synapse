@@ -256,7 +256,7 @@ export function placeWindow(saved: WindowState | null, workAreas: Rect[], taken:
   return { x, y, width, height, isMaximized: saved?.isMaximized ?? false }
 }
 
-/** Per-vault settings in <vault>/.synapse/settings.json. */
+/** Per-vault settings in <vault>/.synapse/settings.json. `ephemeral` (quick open): kept in memory, nothing written. */
 export class VaultStore {
   readonly file: string
   readonly workspaceFile: string
@@ -265,7 +265,7 @@ export class VaultStore {
   readonly loadStatus: 'ok' | 'missing' | 'corrupt'
   private rawVersion = 0
 
-  constructor(readonly root: string) {
+  constructor(readonly root: string, private ephemeral = false) {
     this.file = path.join(root, VAULT_CONFIG_DIR, 'settings.json')
     this.workspaceFile = path.join(root, VAULT_CONFIG_DIR, 'workspace.json')
     const r = readJson(this.file)
@@ -300,20 +300,21 @@ export class VaultStore {
     return this.enqueue(() => {
       this.requireRoot()
       const next = applyVaultPatch(this.settings, patch)
-      atomicWrite(this.file, JSON.stringify(next, null, 2))
+      if (!this.ephemeral) atomicWrite(this.file, JSON.stringify(next, null, 2))
       this.settings = next
       return this.get()
     })
   }
 
   readWorkspace(): unknown {
+    if (this.ephemeral) return null
     return readJson(this.workspaceFile).data ?? null
   }
 
   saveWorkspace(ws: unknown): Promise<void> {
     return this.enqueue(() => {
       this.requireRoot()
-      atomicWrite(this.workspaceFile, JSON.stringify(ws))
+      if (!this.ephemeral) atomicWrite(this.workspaceFile, JSON.stringify(ws))
     })
   }
 

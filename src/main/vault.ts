@@ -30,7 +30,8 @@ export class Vault {
   /** Hash of what Synapse last wrote per file: a different disk content means an external edit. */
   private written = new Map<string, string>()
 
-  constructor(root: string, private trash: (abs: string) => Promise<void>, private history?: NoteHistory) {
+  /** `shallow` (quick open of a folder that is not a vault): list only the folder's own files, not its subfolders. */
+  constructor(root: string, private trash: (abs: string) => Promise<void>, private history?: NoteHistory, private shallow = false) {
     // realpath so symlinked vault roots still pass containment checks
     this.root = fs.realpathSync(root)
   }
@@ -77,6 +78,7 @@ export class Vault {
           if (isHiddenName(e.name) || e.isSymbolicLink()) return
           const abs = path.join(dir, e.name)
           if (e.isDirectory()) {
+            if (this.shallow) return
             const st = await fsp.stat(abs).catch(() => null)
             out.push({ path: this.rel(abs), type: 'folder', mtime: st?.mtimeMs ?? 0, created: st?.birthtimeMs || 0, size: 0 })
             await walk(abs)

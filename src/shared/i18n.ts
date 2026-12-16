@@ -435,7 +435,8 @@ const en = {
   'main.unsavedDetail': 'Quitting now will lose them.',
   'main.quitAnyway': 'Quit Anyway',
   'main.openFileTitle': '“{name}” is not in any of your vaults.',
-  'main.openFileDetail': 'Open its folder “{folder}” as a vault? Synapse adds a .synapse folder there for its settings.',
+  'main.openFileDetail': 'Quick Open shows just this folder’s notes and writes nothing there. Open Folder as Vault adds “{folder}” to your vaults, with a .synapse folder for its settings.',
+  'main.quickOpen': 'Quick Open',
   'main.openFolder': 'Open Folder as Vault',
   'main.openFileFailed': 'Could not open “{name}”',
 
@@ -991,7 +992,8 @@ const it: Record<Key, string> = {
   'main.unsavedDetail': 'Se esci ora andranno perse.',
   'main.quitAnyway': 'Esci comunque',
   'main.openFileTitle': '“{name}” non è in nessuno dei tuoi vault.',
-  'main.openFileDetail': 'Aprire la sua cartella “{folder}” come vault? Synapse vi aggiunge una cartella .synapse per le sue impostazioni.',
+  'main.openFileDetail': 'Apertura rapida mostra solo le note di questa cartella e non vi scrive nulla. Apri cartella come vault aggiunge “{folder}” ai tuoi vault, con una cartella .synapse per le impostazioni.',
+  'main.quickOpen': 'Apertura rapida',
   'main.openFolder': 'Apri cartella come vault',
   'main.openFileFailed': 'Impossibile aprire “{name}”',
 

@@ -3,7 +3,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { AppStore, placeWindow } from './store'
-import { openVault, OpenVault, snapshot, isDir } from './session'
+import { openVault, openQuick, OpenVault, snapshot, isDir } from './session'
 import { toIpcError, VaultError, MARKDOWN_EXT } from './vault'
 import { saveExport, saveVaultExport } from './export'
 import { inspectFolder } from './migrate'
@@ -110,7 +110,7 @@ function windowWithVault(folder: string, except?: Ctx): Ctx | undefined {
   return [...windows.values()].find((c) => c !== except && c.current && c.current.vault.root === real)
 }
 
-async function activate(ctx: Ctx, folder: string, create = false) {
+async function activate(ctx: Ctx, folder: string, create = false, quick = false) {
   // two windows editing the same files would race each other's saves and workspace: show the other one instead
   const other = windowWithVault(folder, ctx)
   if (other) {
@@ -118,10 +118,10 @@ async function activate(ctx: Ctx, folder: string, create = false) {
     if (!hidden) other.win.focus()
     throw new VaultError('EWINDOW', 'Vault open in another window')
   }
-  const next = await openVault(store, folder, trash, { create })
+  const next = quick ? openQuick(folder, trash) : await openVault(store, folder, trash, { create })
   ctx.current = next
   rememberOpenVaults()
-  app.addRecentDocument(next.vault.root)
+  if (!quick) app.addRecentDocument(next.vault.root)
   watch(ctx, next.vault.root)
   ctx.win.setTitle(`${path.basename(next.vault.root)} - Synapse`)
   ctx.win.setRepresentedFilename(next.vault.root)
@@ -346,7 +346,7 @@ function createWindow(current: OpenVault | null = null, vaultId = current?.id): 
 
   const saveBounds = () => {
     if (win.isDestroyed() || win.isMinimized() || win.isFullScreen()) return
-    store.saveWindowState({ ...win.getNormalBounds(), isMaximized: win.isMaximized() }, ctx.current?.id)
+    store.saveWindowState({ ...win.getNormalBounds(), isMaximized: win.isMaximized() }, ctx.current?.quick ? undefined : ctx.current?.id)
   }
   win.on('resize', debounce(saveBounds, 400))
   win.on('move', debounce(saveBounds, 400))
@@ -496,11 +496,11 @@ app.on('open-url', (e, url) => {
 })
 
 /** The window showing the vault at `folder`, else that vault opened in an empty or a new window; brought forward. */
-async function vaultWindow(folder: string): Promise<Ctx> {
+async function vaultWindow(folder: string, quick = false): Promise<Ctx> {
   let ctx = windowWithVault(folder)
   if (!ctx) {
     ctx = [...windows.values()].find((c) => !c.current) ?? createWindow()
-    await activate(ctx, folder)
+    await activate(ctx, folder, false, quick)
   }
   if (!hidden) {
     if (ctx.win.isMinimized()) ctx.win.restore()
@@ -679,7 +679,7 @@ function trayItems() {
   )
 }
 
-/** Show the note in the window of the vault holding it; a note outside every vault offers to open its folder as one. */
+/** Show the note in the window of the vault holding it; a note outside every vault offers to open its folder as one, or quick open it. */
 async function openNoteFile(file: string) {
   let abs: string
   try {
@@ -701,20 +701,26 @@ async function openNoteFile(file: string) {
       .map((v) => ({ path: v.path, root: real(v.path) }))
       .filter((v) => v.root && abs.startsWith(v.root + path.sep))
       .sort((a, b) => b.root!.length - a.root!.length)[0]?.path
+    let quick = false
     if (!folder) {
       const dir = path.dirname(abs)
-      const r = await dialog.showMessageBox({
-        type: 'question',
-        buttons: [t('main.openFolder'), t('common.cancel')],
-        defaultId: 0,
-        cancelId: 1,
-        message: t('main.openFileTitle', { name: path.basename(abs) }),
-        detail: t('main.openFileDetail', { folder: dir }),
-      })
-      if (r.response !== 0) return
+      // a quick window already showing this folder: no need to ask again
+      quick = !!windowWithVault(dir)?.current?.quick
+      if (!quick) {
+        const r = await dialog.showMessageBox({
+          type: 'question',
+          buttons: [t('main.quickOpen'), t('main.openFolder'), t('common.cancel')],
+          defaultId: 0,
+          cancelId: 2,
+          message: t('main.openFileTitle', { name: path.basename(abs) }),
+          detail: t('main.openFileDetail', { folder: dir }),
+        })
+        if (r.response === 2) return
+        quick = r.response === 0
+      }
       folder = dir
     }
-    reveal(await vaultWindow(folder), path.relative(real(folder)!, abs).split(path.sep).join('/'))
+    reveal(await vaultWindow(folder, quick), path.relative(real(folder)!, abs).split(path.sep).join('/'))
   } catch (e) {
     console.error('could not open note', e)
     dialog.showErrorBox(t('main.openFileFailed', { name: path.basename(abs) }), toIpcError(e).message)

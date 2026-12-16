@@ -2,12 +2,13 @@
 // No electron imports so the whole flow is covered by unit tests.
 import fs from 'node:fs'
 import path from 'node:path'
-import { AppStore, VaultStore } from './store'
+import { AppStore, VaultStore, newId } from './store'
 import { Vault, VaultError } from './vault'
 import { NoteHistory } from './history'
 import { resolvePrefs } from '../shared/settings'
 
-export interface OpenVault { id: string; vault: Vault; store: VaultStore }
+/** `quick`: a folder opened for one note without becoming a vault: not registered, nothing written into it. */
+export interface OpenVault { id: string; vault: Vault; store: VaultStore; quick?: boolean }
 
 export interface VaultListItem { id: string; path: string; name: string; ts: number; available: boolean }
 
@@ -63,6 +64,13 @@ export async function openVault(
   const finalId = await app.touchVault(abs, id)
   await store.ensureStamped(finalId)
   return { id: finalId, vault: new Vault(abs, trash, new NoteHistory(path.join(app.dir, 'history', finalId))), store }
+}
+
+/** Quick open: the folder of a note outside every vault, shown without registering it or writing `.synapse/`. */
+export function openQuick(folder: string, trash: (abs: string) => Promise<void>): OpenVault {
+  const abs = path.resolve(folder)
+  if (!isDir(abs)) throw new VaultError('ENOENT', `Folder not found: ${abs}`)
+  return { id: newId(), vault: new Vault(abs, trash, undefined, true), store: new VaultStore(abs, true), quick: true }
 }
 
 /** Snapshot sent to the renderer whenever settings or the vault change. */
