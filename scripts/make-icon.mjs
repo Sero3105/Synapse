@@ -3,6 +3,7 @@
 // Pure Node: signed-distance shapes, 4x4 supersampling, PNG encoded with zlib.
 import fs from 'node:fs'
 import zlib from 'node:zlib'
+import { execFileSync } from 'node:child_process'
 
 const S = 1024
 const px = new Uint8Array(S * S * 4)
@@ -73,3 +74,15 @@ ihdr.writeUInt32BE(S, 0); ihdr.writeUInt32BE(S, 4); ihdr[8] = 8; ihdr[9] = 6
 fs.mkdirSync('build', { recursive: true })
 fs.writeFileSync('build/icon.png', Buffer.concat([Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]), chunk('IHDR', ihdr), chunk('IDAT', zlib.deflateSync(raw)), chunk('IEND', Buffer.alloc(0))]))
 console.log('wrote build/icon.png')
+
+// Build the .icns with Apple's iconutil: electron-builder's own png→icns conversion
+// writes corrupt 16/32/48px representations (noise in Finder's "Open With" menu).
+const set = 'build/icon.iconset'
+fs.rmSync(set, { recursive: true, force: true })
+fs.mkdirSync(set)
+for (const s of [16, 32, 128, 256, 512])
+  for (const [k, suffix] of [[1, ''], [2, '@2x']])
+    execFileSync('sips', ['-z', String(s * k), String(s * k), 'build/icon.png', '--out', `${set}/icon_${s}x${s}${suffix}.png`], { stdio: 'ignore' })
+execFileSync('iconutil', ['-c', 'icns', set, '-o', 'build/icon.icns'])
+fs.rmSync(set, { recursive: true })
+console.log('wrote build/icon.icns')
